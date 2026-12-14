@@ -270,6 +270,13 @@ The suite covers:
 
 Frontend: `npx tsc --noEmit` and `npm run build`.
 
+**End-to-end acceptance suite (27 cases, real browser).** It runs against a running stack on a clean database with the demo seed, and drives the UI with Playwright plus API checks. It writes screenshots and `results.json`, and can build a PDF report:
+```bash
+pip install playwright httpx pillow && playwright install chromium
+NOVARQ_URL=http://localhost python e2e/run_acceptance.py
+python e2e/build_report.py e2e-output/results.json e2e-output/report.pdf "34/34"
+```
+
 ---
 
 ## Operations

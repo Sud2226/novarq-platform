@@ -312,7 +312,9 @@ def h_validate(ctx: NodeContext, cfg):
         checks.append({"field": f, "rule": rule, "ok": ok, "message": "ok" if ok else msg})
         if not ok:
             errors.append(msg)
-    return {"valid": not errors, "errors": errors, "checks": checks, "_branch": "valid" if not errors else "invalid"}
+    summary = f"all {len(checks)} checks passed" if not errors else "; ".join(str(e) for e in errors)
+    return {"valid": not errors, "errors": errors, "checks": checks, "summary": summary,
+            "_branch": "valid" if not errors else "invalid"}
 
 
 # ---------------------------------------------------------------- spreadsheets
