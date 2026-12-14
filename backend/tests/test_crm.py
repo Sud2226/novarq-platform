@@ -90,3 +90,22 @@ def test_contacts(client, owner):
     assert c["email"] == "ravi@example.com"
     assert owner.get("/contacts?q=ravi").json()[0]["id"] == c["id"]
     assert owner.patch(f"/contacts/{c['id']}", {"phone": "123"}).json()["phone"] == "123"
+
+
+def test_onboarding_checklist_and_badges(client, owner):
+    o = owner.get("/dashboard/onboarding").json()
+    assert o["completed"] == 0 and o["total"] == 6 and o["overdue_activities"] == 0
+    lead = owner.post("/leads", {"title": "First"}).json()
+    owner.post("/activities", {"lead_id": lead["id"], "activity_type": "task", "description": "x", "due_at": "2020-01-01T00:00:00Z"})
+    owner.post("/ai/copilot/chat", {"message": "draft a follow-up email", "lead_id": lead["id"]})
+    o = owner.get("/dashboard/onboarding").json()
+    done = {s["key"] for s in o["steps"] if s["done"]}
+    assert done == {"lead", "activity", "ai"}
+    assert o["overdue_activities"] == 1 and o["pending_approvals"] == 1
+
+
+def test_sample_data_only_for_empty_workspace(client, owner):
+    assert owner.post("/dashboard/sample-data").json()["created"] == 5
+    assert owner.get("/leads").json()["total"] == 5
+    assert len(owner.get("/opportunities").json()) == 4
+    assert owner.post("/dashboard/sample-data").status_code == 409

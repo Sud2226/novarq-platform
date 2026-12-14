@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
-import { Empty, ErrorBox, Modal, PageHeader } from "@/components/ui";
+import { Empty, EmptyState, ErrorBox, Modal, PageHeader } from "@/components/ui";
+import Link from "next/link";
 import { api, qs } from "@/lib/api";
 import { date } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
@@ -22,7 +23,7 @@ export default function Contacts() {
   };
   return (
     <>
-      <PageHeader title="Contacts" actions={<button className="btn-primary" onClick={() => { setErr(null); setEdit({}); }}>+ New contact</button>} />
+      <PageHeader title="Contacts" subtitle="Your address book of people and businesses. A contact is created automatically when you add a lead." actions={<button className="btn-primary" onClick={() => { setErr(null); setEdit({}); }}>+ New contact</button>} />
       <input className="input mb-4 max-w-sm" placeholder="Search contacts…" value={q} onChange={(e) => setQ(e.target.value)} />
       <ErrorBox error={error} />
       <div className="card overflow-x-auto">
@@ -39,7 +40,12 @@ export default function Contacts() {
             ))}
           </tbody>
         </table>
-        {data?.length === 0 && <Empty>No contacts. Contacts are also created automatically with leads.</Empty>}
+        {data?.length === 0 && (q ? <Empty>No contacts match “{q}”.</Empty> : (
+          <EmptyState icon="📇" title="No contacts yet" body="Most people start by adding a lead: its contact person is saved here automatically. You can also add a contact on its own.">
+            <Link href="/leads?new=1" className="btn-primary">+ Add a lead</Link>
+            <button className="btn-secondary" onClick={() => { setErr(null); setEdit({}); }}>+ New contact</button>
+          </EmptyState>
+        ))}
       </div>
       <Modal open={!!edit} onClose={() => setEdit(null)} title={edit?.id ? "Edit contact" : "New contact"}>
         {edit && (

@@ -3,7 +3,9 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { LeadForm } from "@/components/LeadForm";
-import { Empty, ErrorBox, Modal, PageHeader, PriorityBadge, ScorePill, StageBadge } from "@/components/ui";
+import { useToast } from "@/components/Toast";
+import { Empty, EmptyState, ErrorBox, Help, Modal, PageHeader, PriorityBadge, ScorePill, StageBadge } from "@/components/ui";
+import { useOnboarding } from "@/lib/onboarding";
 import { api, qs } from "@/lib/api";
 import { dateTime, isOverdue, money, titleCase } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
@@ -23,14 +25,16 @@ function LeadsInner() {
   const [sort, setSort] = useState("created_at");
   const [page, setPage] = useState(0);
   const [creating, setCreating] = useState(params.get("new") === "1");
-  const [importing, setImporting] = useState(false);
+  const [importing, setImporting] = useState(params.get("import") === "1");
+  const toast = useToast();
+  const { refresh } = useOnboarding();
   useEffect(() => { const t = setTimeout(() => { setDebounced(q); setPage(0); }, 250); return () => clearTimeout(t); }, [q]);
   const path = "/leads" + qs({ q: debounced, status, priority, assigned_to: assigned, follow_up: followUp, sort, limit: 25, offset: page * 25 });
   const { data, error, loading, reload } = useApi<{ items: Lead[]; total: number }>(path);
 
   return (
     <>
-      <PageHeader title="Leads" subtitle={data ? `${data.total} lead(s)` : undefined}
+      <PageHeader title="Leads" subtitle={data ? `${data.total} lead(s). A lead is a person or business that might buy from you. Click one to see its history and next steps.` : undefined}
         actions={<><button className="btn-secondary" onClick={() => setImporting(true)}>Import CSV</button><button className="btn-primary" onClick={() => setCreating(true)}>+ New lead</button></>} />
       <div className="card mb-4 flex flex-wrap gap-2 p-3">
         <input className="input max-w-xs flex-1" placeholder="Search name, business, email, phone…" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -43,7 +47,7 @@ function LeadsInner() {
       <ErrorBox error={error} />
       <div className="card overflow-x-auto">
         <table className="w-full min-w-[860px]">
-          <thead className="border-b border-slate-200 bg-slate-50"><tr><th className="th">Score</th><th className="th">Lead</th><th className="th">Status</th><th className="th">Priority</th><th className="th">Value</th><th className="th">Assigned</th><th className="th">Next follow-up</th><th className="th">Source</th></tr></thead>
+          <thead className="border-b border-slate-200 bg-slate-50"><tr><th className="th"><span className="inline-flex items-center gap-1">Score <Help text="0 to 100. Higher means more likely to buy. Based on status, priority, deal value and recent activity." /></span></th><th className="th">Lead</th><th className="th">Status</th><th className="th">Priority</th><th className="th">Value</th><th className="th">Assigned</th><th className="th">Next follow-up</th><th className="th">Source</th></tr></thead>
           <tbody className="divide-y divide-slate-100">
             {data?.items.map((l) => (
               <tr key={l.id} className="cursor-pointer hover:bg-slate-50" onClick={() => router.push(`/leads/${l.id}`)}>
@@ -59,7 +63,16 @@ function LeadsInner() {
             ))}
           </tbody>
         </table>
-        {data && !data.items.length && <Empty>{loading ? "Loading…" : "No leads match. Create one or import a CSV."}</Empty>}
+        {data && !data.items.length && (loading ? <Empty>Loading…</Empty> : (debounced || status || priority || assigned || followUp) ? (
+          <EmptyState icon="🔍" title="No leads match these filters" body="Try a different search or clear the filters.">
+            <button className="btn-secondary" onClick={() => { setQ(""); setStatus(""); setPriority(""); setAssigned(""); setFollowUp(""); }}>Clear filters</button>
+          </EmptyState>
+        ) : (
+          <EmptyState icon="👋" title="No leads yet" body="Add the people or businesses you are selling to. Type them in one by one, or import a spreadsheet (CSV) with columns like name, email, phone and company.">
+            <button className="btn-primary" onClick={() => setCreating(true)}>+ Add a lead</button>
+            <button className="btn-secondary" onClick={() => setImporting(true)}>Import CSV</button>
+          </EmptyState>
+        ))}
       </div>
       {data && data.total > 25 && (
         <div className="mt-3 flex items-center justify-end gap-2 text-sm">
@@ -69,10 +82,10 @@ function LeadsInner() {
         </div>
       )}
       <Modal open={creating} onClose={() => setCreating(false)} title="New lead" wide>
-        <LeadForm onSaved={(l) => { setCreating(false); reload(); router.push(`/leads/${l.id}`); }} />
+        <LeadForm onSaved={(l) => { setCreating(false); toast(`Lead “${l.title}” created`); refresh(); reload(); router.push(`/leads/${l.id}`); }} />
       </Modal>
       <Modal open={importing} onClose={() => setImporting(false)} title="Import leads from CSV">
-        <ImportForm onDone={reload} />
+        <ImportForm onDone={() => { reload(); refresh(); }} />
       </Modal>
     </>
   );

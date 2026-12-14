@@ -1,13 +1,22 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useToast } from "@/components/Toast";
+import { useOnboarding } from "@/lib/onboarding";
 import { ActivityForm } from "@/components/ActivityForm";
-import { Empty, ErrorBox, Modal, PageHeader } from "@/components/ui";
+import { EmptyState, ErrorBox, Modal, PageHeader } from "@/components/ui";
 import { api, qs } from "@/lib/api";
 import { dateTime, isOverdue, titleCase } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import type { Activity } from "@/lib/types";
 
+const EMPTY: Record<string, [string, string]> = {
+  today: ["Nothing due today", "Tasks with a due date of today show up here. Add one, or open a lead and log a call with a reminder."],
+  overdue: ["No overdue tasks", "Great job. Anything you miss will appear here so it doesn't get lost."],
+  upcoming: ["Nothing scheduled", "Tasks due in the coming days will appear here."],
+  open: ["No open tasks", "Add a task, or open a lead and log your next call or meeting with a reminder."],
+  completed: ["Nothing completed yet", "Tasks you tick off will be listed here."],
+};
 const VIEWS = [["today", "Today"], ["overdue", "Overdue"], ["upcoming", "Upcoming"], ["open", "All open"], ["completed", "Completed"]] as const;
 
 export default function Activities() {
@@ -15,10 +24,16 @@ export default function Activities() {
   const [mine, setMine] = useState(false);
   const [adding, setAdding] = useState(false);
   const { data, error, reload } = useApi<Activity[]>("/activities" + qs({ view, mine: mine || undefined }));
-  const complete = async (a: Activity) => { await api(`/activities/${a.id}/complete`, { method: "POST" }); reload(); };
+  const toast = useToast();
+  const { refresh } = useOnboarding();
+  useEffect(() => { if (new URLSearchParams(window.location.search).get("new") === "1") setAdding(true); }, []);
+  const complete = async (a: Activity) => {
+    try { await api(`/activities/${a.id}/complete`, { method: "POST" }); toast("Marked as done"); refresh(); reload(); }
+    catch (e) { toast((e as Error).message, "bad"); }
+  };
   return (
     <>
-      <PageHeader title="Activities & follow-ups" actions={<button className="btn-primary" onClick={() => setAdding(true)}>+ New task</button>} />
+      <PageHeader title="Tasks & follow-ups" subtitle="Your to-do list: calls to make, emails to send and reminders. Tick the circle when something is done." actions={<button className="btn-primary" onClick={() => setAdding(true)}>+ New task</button>} />
       <div className="mb-4 flex flex-wrap items-center gap-2">
         {VIEWS.map(([k, label]) => <button key={k} onClick={() => setView(k)} className={`rounded-full px-3 py-1.5 text-sm ${view === k ? "bg-brand-600 text-white" : "bg-white text-slate-600 ring-1 ring-slate-200"}`}>{label}</button>)}
         <label className="ml-auto flex items-center gap-1.5 text-sm text-slate-600"><input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} /> Only mine</label>
@@ -40,9 +55,14 @@ export default function Activities() {
             </div>
           </div>
         ))}
-        {data?.length === 0 && <Empty>Nothing here.</Empty>}
+        {data?.length === 0 && (
+          <EmptyState icon={view === "overdue" ? "✅" : "🗓️"} title={EMPTY[view]?.[0] ?? "Nothing here"} body={EMPTY[view]?.[1] ?? ""}>
+            <button className="btn-primary" onClick={() => setAdding(true)}>+ New task</button>
+            {view !== "open" && <button className="btn-secondary" onClick={() => setView("open")}>See all open tasks</button>}
+          </EmptyState>
+        )}
       </div>
-      <Modal open={adding} onClose={() => setAdding(false)} title="New task (not linked to a lead)"><ActivityForm onSaved={() => { setAdding(false); reload(); }} /></Modal>
+      <Modal open={adding} onClose={() => setAdding(false)} title="New task"><p className="-mt-2 mb-3 text-xs text-slate-500">For a task about a specific customer, add it from that lead&apos;s page instead so it stays in their history.</p><ActivityForm onSaved={(a) => { setAdding(false); toast(a.due_at ? "Reminder set" : "Task saved"); refresh(); reload(); }} /></Modal>
     </>
   );
 }

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { Markdown } from "@/components/Markdown";
 import { PipelineChart } from "@/components/PipelineChart";
+import { GettingStarted } from "@/components/GettingStarted";
 import { Empty, ErrorBox, PageHeader, PriorityBadge, Stat } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -36,29 +37,34 @@ export default function Dashboard() {
   };
 
   const k = s.data;
+  const empty = !!k && k.total_leads === 0;
+  const reloadAll = () => { s.reload(); p.reload(); f.reload(); r.reload(); };
   const overdueLeads = f.data?.leads.filter((l) => l.overdue) ?? [];
   return (
     <>
-      <PageHeader title={`Good ${new Date().getHours() < 12 ? "morning" : new Date().getHours() < 17 ? "afternoon" : "evening"}, ${user?.full_name.split(" ")[0]}`} subtitle="Here is where your sales stand today." actions={<Link href="/leads?new=1" className="btn-primary">+ New lead</Link>} />
+      <PageHeader title={`Good ${new Date().getHours() < 12 ? "morning" : new Date().getHours() < 17 ? "afternoon" : "evening"}, ${user?.full_name.split(" ")[0]}`} subtitle={empty ? "Let's set up your workspace. It takes about 5 minutes." : "Here is where your sales stand today."} actions={<Link href="/leads?new=1" className="btn-primary">+ New lead</Link>} />
       <ErrorBox error={s.error} />
-      {k && (
+      <GettingStarted empty={empty} onLoaded={reloadAll} />
+      {k && !empty && (
         <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-          <Stat label="Total leads" value={k.total_leads} hint={`${k.new_leads_this_month} new this month`} />
-          <Stat label="Qualified leads" value={k.qualified_leads} />
-          <Stat label="Open opportunities" value={k.open_opportunities} hint={`Won ${k.won_opportunities} · Lost ${k.lost_opportunities}`} />
-          <Stat label="Pipeline value" value={money(k.pipeline_value)} hint={`Won ${money(k.won_value)}`} />
-          <Stat label="Win rate" value={`${k.conversion_rate}%`} hint={`Lead conversion ${k.lead_conversion_rate}%`} tone="good" />
-          <Stat label="Follow-ups due" value={k.follow_ups_due} hint="today or earlier" tone={k.follow_ups_due ? "warn" : undefined} />
-          <Stat label="Overdue activities" value={k.overdue_activities} tone={k.overdue_activities ? "warn" : undefined} />
+          <Stat label="Total leads" help="Everyone who has shown interest, at any stage." value={k.total_leads} hint={`${k.new_leads_this_month} new this month`} />
+          <Stat label="Qualified leads" value={k.qualified_leads} help="Leads you have confirmed have a real need and budget." />
+          <Stat label="Open deals" help="Deals in the pipeline that are not yet won or lost." value={k.open_opportunities} hint={`Won ${k.won_opportunities} · Lost ${k.lost_opportunities}`} />
+          <Stat label="Pipeline value" help="Total value of all open deals." value={money(k.pipeline_value)} hint={`Won ${money(k.won_value)}`} />
+          <Stat label="Win rate" help="Share of closed deals that you won. Lead conversion is the share of leads that became customers." value={`${k.conversion_rate}%`} hint={`Lead conversion ${k.lead_conversion_rate}%`} tone="good" />
+          <Stat label="Follow-ups due" help="Leads whose follow-up date is today or already passed. Open Leads and filter by Overdue to work through them." value={k.follow_ups_due} hint="today or earlier" tone={k.follow_ups_due ? "warn" : undefined} />
+          <Stat label="Overdue tasks" help="Reminders and tasks past their due time. See Tasks & follow-ups." value={k.overdue_activities} tone={k.overdue_activities ? "warn" : undefined} />
           <Stat label="New leads this month" value={k.new_leads_this_month} />
-          <Stat label="Won opportunities" value={k.won_opportunities} />
-          <Stat label="Lost opportunities" value={k.lost_opportunities} />
+          <Stat label="Deals won" value={k.won_opportunities} />
+          <Stat label="Deals lost" value={k.lost_opportunities} />
         </div>
       )}
 
+      {!empty && <>
       <div className="mt-6 grid gap-4 lg:grid-cols-3">
         <section className="card p-5 lg:col-span-2">
-          <h2 className="mb-4 text-sm font-semibold">Pipeline by stage</h2>
+          <h2 className="mb-1 text-sm font-semibold">Pipeline by stage</h2>
+          <p className="mb-4 text-xs text-slate-500">How many deals sit at each step, and what they are worth. <Link href="/pipeline" className="text-brand-600 hover:underline">Open the board →</Link></p>
           {p.data ? <PipelineChart stages={p.data.stages} /> : <Empty>Loading…</Empty>}
           {!!p.data?.stagnant.length && (
             <div className="mt-5 border-t border-slate-100 pt-4">
@@ -80,7 +86,7 @@ export default function Dashboard() {
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <section className="card p-5">
           <h2 className="mb-3 text-sm font-semibold">Overdue & upcoming follow-ups</h2>
-          {f.data && !f.data.leads.length && !f.data.activities.length && <Empty>Nothing due in the next 3 days 🎉</Empty>}
+          {f.data && !f.data.leads.length && !f.data.activities.length && <Empty>You are all caught up. Nothing due in the next 3 days 🎉</Empty>}
           <ul className="divide-y divide-slate-100">
             {f.data?.leads.slice(0, 8).map((l) => (
               <li key={l.id} className="flex items-center justify-between gap-2 py-2 text-sm">
@@ -93,7 +99,7 @@ export default function Dashboard() {
         </section>
         <section className="card p-5">
           <h2 className="mb-3 text-sm font-semibold">Recent activities</h2>
-          {r.data && !r.data.length && <Empty>No activities yet.</Empty>}
+          {r.data && !r.data.length && <Empty>Calls, emails and notes you log will show up here.</Empty>}
           <ul className="divide-y divide-slate-100">
             {r.data?.map((a) => (
               <li key={a.id} className="py-2 text-sm">
@@ -104,6 +110,7 @@ export default function Dashboard() {
           </ul>
         </section>
       </div>
+      </>}
     </>
   );
 }

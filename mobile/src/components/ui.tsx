@@ -59,3 +59,39 @@ export function Stat({ label, value, tone }: { label: string; value: string | nu
 
 export const ErrorText = ({ error }: { error: string | null }) => (error ? <Text style={s.error}>{error}</Text> : null);
 export const Empty = ({ text }: { text: string }) => <Text style={[s.muted, { textAlign: "center", paddingVertical: 24 }]}>{text}</Text>;
+
+/** Friendly empty screen: what this is, and the one thing to do next. */
+export function EmptyState({ icon, title, body, action, onAction }: { icon: string; title: string; body: string; action?: string; onAction?: () => void }) {
+  return (
+    <View style={{ alignItems: "center", paddingVertical: 32, paddingHorizontal: 16, gap: 6 }}>
+      <Text style={{ fontSize: 34 }}>{icon}</Text>
+      <Text style={[s.h2, { textAlign: "center" }]}>{title}</Text>
+      <Text style={[s.muted, { textAlign: "center", fontSize: 13, lineHeight: 18 }]}>{body}</Text>
+      {action && onAction && <Button title={action} onPress={onAction} style={{ marginTop: 8, alignSelf: "stretch" }} />}
+    </View>
+  );
+}
+
+/** One-line explainer shown at the top of a screen. */
+export const Hint = ({ text }: { text: string }) => (
+  <View style={{ backgroundColor: C.brand + "12", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 }}>
+    <Text style={{ fontSize: 12, color: C.text, lineHeight: 17 }}>💡 {text}</Text>
+  </View>
+);
+
+const at = (days: number, hour = 10) => { const d = new Date(); d.setDate(d.getDate() + days); d.setHours(hour, 0, 0, 0); return d; };
+export const WHEN_PRESETS: [string, () => Date][] = [
+  ["Today 5 PM", () => at(0, 17)],
+  ["Tomorrow 10 AM", () => at(1)],
+  ["In 3 days", () => at(3)],
+  ["Next week", () => at(7)],
+];
+
+/** Tap-to-pick follow-up time chips (no date picker needed). */
+export function WhenChips({ value, onChange }: { value: string; onChange: (label: string, d: Date) => void }) {
+  return (
+    <View style={[s.row, { flexWrap: "wrap" }]}>
+      {WHEN_PRESETS.map(([label, fn]) => <Pill key={label} text={label} active={value === label} onPress={() => onChange(label, fn())} />)}
+    </View>
+  );
+}
