@@ -1,0 +1,104 @@
+# NOVARQ AI Workforce - full stack.
+# Usage:  ./scripts/init-env.sh && docker compose up -d --build   then open http://localhost
+# Optional malware scanning: docker compose --profile clamav up -d  (and set CLAMAV_HOST=clamav)
+x-backend: &backend
+  build: ./backend
+  image: novarq-backend:latest
+  restart: unless-stopped
+  env_file: .env
+  environment:
+    DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-novarq}:${POSTGRES_PASSWORD:?set in .env}@postgres:5432/${POSTGRES_DB:-novarq}
+    REDIS_URL: redis://redis:6379/0
+    EXECUTION_INLINE: "false"
+    STORAGE_BACKEND: s3
+    S3_ENDPOINT: http://objectstore:8333
+    S3_BUCKET: ${S3_BUCKET:-novarq}
+  depends_on:
+    postgres: { condition: service_healthy }
+    redis: { condition: service_healthy }
+    objectstore: { condition: service_started }
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-novarq}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-novarq}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-novarq}"]
+      interval: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [redisdata:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 20
+
+  # S3-compatible object storage for documents and attachments (SeaweedFS S3 gateway).
+  # MinIO's community edition stopped publishing images in 2025; any S3 endpoint works via S3_ENDPOINT.
+  objectstore:
+    image: chrislusf/seaweedfs:latest
+    restart: unless-stopped
+    environment:
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?set in .env}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?set in .env}
+    volumes:
+      - objdata:/data
+      - ./deploy/objectstore-entrypoint.sh:/entrypoint-novarq.sh:ro
+    entrypoint: ["/bin/sh", "/entrypoint-novarq.sh"]
+
+  api:
+    <<: *backend
+    command: ["sh", "/app/docker-entrypoint.sh"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 10s
+      retries: 30
+      start_period: 30s
+
+  worker:
+    <<: *backend
+    command: ["celery", "-A", "app.worker", "worker", "--loglevel=INFO", "--concurrency=4"]
+    depends_on:
+      api: { condition: service_healthy }
+
+  beat:
+    <<: *backend
+    command: ["celery", "-A", "app.worker", "beat", "--loglevel=INFO", "--schedule=/tmp/celerybeat-schedule"]
+    depends_on:
+      api: { condition: service_healthy }
+
+  web:
+    build:
+      context: ./frontend
+      args: { BACKEND_URL: "http://api:8000" }
+    image: novarq-web:latest
+    restart: unless-stopped
+    depends_on:
+      api: { condition: service_healthy }
+
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports: ["${NOVARQ_HTTP_PORT:-80}:80"]
+    volumes:
+      - ./deploy/nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on: [api, web]
+
+  clamav:
+    image: clamav/clamav:stable
+    profiles: [clamav]
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  redisdata:
+  objdata:
