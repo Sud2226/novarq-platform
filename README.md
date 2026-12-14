@@ -6,6 +6,7 @@ _Connect. Transform. Validate. Reconcile._
 This repository is the **Phase 1** build: upload → preview → multi-file consolidation → Excel/CSV/Parquet
 output, with durable background jobs, reusable templates, a dashboard and an audit log.
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design, schema and the phase plan.
+Business users (finance, ops, lending): start with the [user guide](docs/user-guide/README.md).
 
 ## Run locally (one process serves API + UI)
 
