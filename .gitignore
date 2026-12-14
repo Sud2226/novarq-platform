@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+backend/novarq.db
+backend/storage/
+backend/static/
+node_modules/
+frontend/dist/
+.env
+*.log
+.DS_Store
