@@ -85,6 +85,8 @@ React + TypeScript + Tailwind (Vite)        FastAPI (REST, OpenAPI at /docs)
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the data model and roadmap, and [docs/API.md](docs/API.md) for the API reference.
 
+The **business user guide** is in [docs/user-guide/](docs/user-guide/README.md). It has 12 documents, from an executive overview to a screen-by-screen manual, role guides, training plan and quick reference, illustrated with real screenshots.
+
 ## Configuration
 
 All settings are environment variables prefixed with `NOVARQ_`:

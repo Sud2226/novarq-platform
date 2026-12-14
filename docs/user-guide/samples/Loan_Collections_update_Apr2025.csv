@@ -1,0 +1,36 @@
+Loan ID,Branch,Product,Disbursal Date,EMI Amount,Collected,DPD,Status
+LN100001,Pune,Two-wheeler loan,13/09/2024,"₹3,800.00","₹3,800.00",0,Current
+LN100002,Kolhapur,Two-wheeler loan,31/12/2024,"₹2,450.00","₹2,450.00",0,Current
+LN100003,Pune,Personal loan,16/12/2024,"₹3,800.00","₹3,800.00",0,Current
+LN100004,Pune,Personal loan,01/11/2024,"₹2,450.00","₹2,450.00",0,Current
+LN100005,Nashik,Two-wheeler loan,01/05/2024,"₹12,500.00","₹12,500.00",0,Current
+LN100006,Pune,MSME working capital,21/01/2025,"₹12,500.00","₹12,500.00",0,Current
+LN100007,Nagpur,Personal loan,24/04/2024,"₹12,500.00","₹12,500.00",0,Current
+LN100008,Kolhapur,Gold loan,13/06/2024,"₹12,500.00","₹12,500.00",0,Current
+LN100009,Pune,MSME working capital,12/01/2025,"₹18,400.00","₹18,400.00",0,Current
+LN100010,Kolhapur,Two-wheeler loan,08/10/2024,"₹2,450.00","₹2,450.00",0,Current
+LN100021,Kolhapur,Personal loan,26/03/2025,"₹5,200.00","₹5,200.00",0,Current
+LN100012,Nagpur,MSME working capital,25/01/2025,"₹7,600.00","₹7,600.00",0,Current
+LN100013,Pune,Gold loan,02/07/2024,"₹18,400.00","₹18,400.00",0,Current
+LN100014,Aurangabad,Gold loan,25/12/2024,"₹7,600.00","₹7,600.00",0,Current
+LN100015,Kolhapur,Personal loan,06/02/2025,"₹2,450.00","₹2,450.00",0,Current
+LN100016,Aurangabad,Personal loan,24/06/2024,"₹5,200.00","₹5,200.00",0,Current
+LN100017,Kolhapur,Gold loan,21/04/2024,"₹18,400.00","₹18,400.00",0,Current
+LN100018,Kolhapur,Personal loan,22/09/2024,"₹18,400.00","₹18,400.00",0,Current
+LN100019,Pune,Gold loan,22/01/2025,"₹7,600.00","₹7,600.00",0,Current
+LN100020,Pune,Two-wheeler loan,29/11/2024,"₹18,400.00","₹18,400.00",0,Current
+LN100241,Kolhapur,Personal loan,13/04/2025,"₹5,200.00","₹5,200.00",0,Current
+LN100242,Nagpur,Personal loan,18/04/2025,"₹5,200.00","₹5,200.00",0,Current
+LN100243,Kolhapur,MSME working capital,10/04/2025,"₹5,200.00","₹5,200.00",0,Current
+LN100244,Aurangabad,Gold loan,14/04/2025,"₹5,200.00","₹5,200.00",0,Current
+LN100245,Kolhapur,Personal loan,15/04/2025,"₹5,200.00","₹5,200.00",0,Current
+LN100246,Pune,Two-wheeler loan,06/04/2025,"₹5,200.00","₹5,200.00",0,Current
+LN100247,Aurangabad,Personal loan,20/04/2025,"₹5,200.00","₹5,200.00",0,Current
+LN100248,Aurangabad,Personal loan,08/04/2025,"₹5,200.00","₹5,200.00",0,Current
+LN100249,Aurangabad,Personal loan,06/04/2025,"₹5,200.00","₹5,200.00",0,Current
+LN100250,Pune,MSME working capital,04/04/2025,"₹5,200.00","₹5,200.00",0,Current
+LN100251,Aurangabad,Gold loan,12/04/2025,"₹5,200.00","₹5,200.00",0,Current
+LN100252,Aurangabad,Two-wheeler loan,03/04/2025,"₹5,200.00","₹5,200.00",0,Current
+LN100253,Nashik,Two-wheeler loan,02/04/2025,"₹5,200.00","₹5,200.00",0,Current
+LN100254,Nagpur,Two-wheeler loan,24/04/2025,"₹5,200.00","₹5,200.00",0,Current
+LN100255,Kolhapur,Personal loan,02/04/2025,"₹5,200.00","₹5,200.00",0,Current
