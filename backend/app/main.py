@@ -1,6 +1,7 @@
 import logging
 import time
 from collections import defaultdict, deque
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -14,7 +15,32 @@ from .routers import auth, dashboards, datasets, org, overview
 log = logging.getLogger("novarq")
 settings = get_settings()
 
+def _seed_catalogs():
+    from .models import Permission
+    from .security import PERMISSIONS
+
+    db = SessionLocal()
+    try:
+        overview.seed_connectors(db)
+        for code, desc in PERMISSIONS.items():
+            if not db.get(Permission, code):
+                db.add(Permission(code=code, description=desc))
+        db.commit()
+    except Exception:  # noqa: BLE001 - DB may not be migrated yet
+        log.warning("Startup seeding skipped (run migrations first)")
+        db.rollback()
+    finally:
+        db.close()
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    _seed_catalogs()
+    yield
+
+
 app = FastAPI(
+    lifespan=lifespan,
     title="NOVARQ INSIGHT API",
     version="0.1.0",
     description="Connect Data. Discover Intelligence. Drive Decisions. — REST API for the NOVARQ INSIGHT BI platform.",
@@ -59,25 +85,6 @@ for r in (auth.router, org.router, datasets.router, dashboards.router, overview.
 @app.get("/api/health", tags=["system"])
 def health():
     return {"status": "ok", "app": settings.app_name}
-
-
-@app.on_event("startup")
-def _startup():
-    from .models import Permission
-    from .security import PERMISSIONS
-
-    db = SessionLocal()
-    try:
-        overview.seed_connectors(db)
-        for code, desc in PERMISSIONS.items():
-            if not db.get(Permission, code):
-                db.add(Permission(code=code, description=desc))
-        db.commit()
-    except Exception:  # noqa: BLE001 - DB may not be migrated yet
-        log.warning("Startup seeding skipped (run migrations first)")
-        db.rollback()
-    finally:
-        db.close()
 
 
 # Serve the built frontend (single-container deployment) when present.

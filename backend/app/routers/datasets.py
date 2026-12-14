@@ -57,7 +57,7 @@ def dataset_out(ds: Dataset, detail: bool = False) -> dict:
     }
     out["columns"] = [
         {"name": c.name, "data_type": c.data_type, "semantic_type": c.semantic_type, "is_primary_key": c.is_primary_key,
-         **({"stats": c.stats} if detail else {})}
+         "distinct": (c.stats or {}).get("distinct"), **({"stats": c.stats} if detail else {})}
         for c in ds.columns
     ]
     return out

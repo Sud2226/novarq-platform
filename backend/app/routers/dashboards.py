@@ -130,7 +130,7 @@ def generate_dashboard(body: GenerateIn, request: Request, user: User = Depends(
     ds = db.get(Dataset, body.dataset_id)
     if not ds or ds.org_id != user.org_id:
         raise HTTPException(404, "Dataset not found")
-    schema = [{"name": c.name, "data_type": c.data_type, "semantic_type": c.semantic_type} for c in ds.columns]
+    schema = [{"name": c.name, "data_type": c.data_type, "semantic_type": c.semantic_type, "distinct": (c.stats or {}).get("distinct")} for c in ds.columns]
     widgets = ws.auto_dashboard(ds.id, ds.name, schema)
     d = Dashboard(org_id=user.org_id, created_by=user.id, name=body.name or f"{ds.name} overview", department=body.department,
                   description=f"Auto-generated from {ds.name}", pages=["Overview"], settings={"date_preset": "all"})

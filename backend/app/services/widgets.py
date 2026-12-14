@@ -9,7 +9,7 @@ from . import query as qe
 
 DATALESS = {"text", "image"}
 WIDGET_TYPES = {
-    "kpi", "bar", "column", "line", "area", "pie", "donut", "stacked_bar", "stacked_area", "scatter", "funnel",
+    "kpi", "bar", "hbar", "column", "line", "area", "pie", "donut", "stacked_bar", "stacked_area", "scatter", "funnel",
     "waterfall", "heatmap", "gauge", "progress", "table", "pivot", "text", "image",
 }
 
@@ -74,10 +74,25 @@ def build_spec(widget_type: str, config: dict, schema: list[dict], runtime: Runt
 # --------------------------------------------------------------------------- auto dashboards
 def auto_dashboard(dataset_id: str, name: str, schema: list[dict]) -> list[dict]:
     """Generate a sensible starter dashboard for a dataset."""
+    import re
+
+    def rank_measure(c: dict) -> int:
+        n = c["name"].lower()
+        if re.search(r"revenue|sales|amount|total|turnover|income|profit|value|net", n):
+            return 0
+        if re.search(r"price|rate|discount|percent|pct|%|ratio|margin", n):
+            return 9  # unit-level values are not meaningful to sum
+        return 3
+
     dates = [c for c in schema if c["data_type"] == "date"]
-    money = [c for c in schema if c["semantic_type"] == "currency"]
-    nums = [c for c in schema if c["data_type"] in ("number", "integer") and c["semantic_type"] not in ("identifier",)]
-    cats = [c for c in schema if c["semantic_type"] == "categorical"]
+    nums = [c for c in schema if c["data_type"] in ("number", "integer") and c["semantic_type"] != "identifier"]
+    nums.sort(key=rank_measure)
+    money = [c for c in nums if c["semantic_type"] == "currency" and rank_measure(c) < 9]
+    nums = [c for c in nums if rank_measure(c) < 9] or nums
+    # good grouping columns: categorical, not ID-like, 2..30 distinct values (fewest first)
+    id_like = re.compile(r"(^id$|_id$|\bid\b|code|sku|number|^no$)", re.I)
+    cats = [c for c in schema if c["semantic_type"] == "categorical" and not id_like.search(c["name"]) and (c.get("distinct") or 0) != 1]
+    cats.sort(key=lambda c: (not (2 <= (c.get("distinct") or 10) <= 30), c.get("distinct") or 10))
     ids = [c for c in schema if c["semantic_type"] == "identifier"]
     primary = (money or nums or [None])[0]
     widgets: list[dict] = []

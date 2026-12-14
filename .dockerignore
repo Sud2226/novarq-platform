@@ -1,0 +1,9 @@
+**/node_modules
+**/.venv
+.venv
+**/__pycache__
+frontend/dist
+backend/static
+backend/storage
+backend/*.db
+.git

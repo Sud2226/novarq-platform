@@ -20,12 +20,16 @@ PALETTE = [colors.HexColor(h) for h in ("#2563EB", "#0EA5E9", "#14B8A6", "#F59E0
 SYMBOL = {"INR": "Rs ", "USD": "$", "EUR": "€", "GBP": "£"}
 
 
+_ORG_CURRENCY = {"code": "INR"}
+
+
 def _fmt(v, currency: str | None = None) -> str:
+    indian = (currency or _ORG_CURRENCY["code"]) == "INR"
     if v is None:
         return "–"
     if isinstance(v, (int, float)):
         a = abs(v)
-        s = f"{v / 1e7:.2f} Cr" if a >= 1e7 and currency == "INR" else f"{v / 1e5:.2f} L" if a >= 1e5 and currency == "INR" else \
+        s = f"{v / 1e7:.2f} Cr" if a >= 1e7 and indian else f"{v / 1e5:.2f} L" if a >= 1e5 and indian else \
             f"{v / 1e9:.2f}B" if a >= 1e9 else f"{v / 1e6:.2f}M" if a >= 1e6 else f"{v:,.2f}".rstrip("0").rstrip(".")
         return f"{SYMBOL.get(currency, '')}{s}" if currency else s
     return str(v)
@@ -95,6 +99,7 @@ def _chart(widget_type: str, res: dict, width: float) -> Drawing | None:
 
 
 def render(dashboard, items, filters_text: str, org_name: str, currency: str) -> bytes:
+    _ORG_CURRENCY["code"] = currency
     buf = io.BytesIO()
     doc = SimpleDocTemplate(buf, pagesize=landscape(A4), leftMargin=14 * mm, rightMargin=14 * mm, topMargin=14 * mm, bottomMargin=14 * mm,
                             title=dashboard.name, author="NOVARQ INSIGHT")
