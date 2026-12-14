@@ -38,6 +38,10 @@ The copilot runs on the Claude API (`claude-opus-5-5` by default) when `ANTHROPI
 
 Without a key, the copilot runs in **offline demo mode**: a deterministic, rule-based planner that answers the example questions from the blueprint. It goes through exactly the same tool registry, permission gateway, approval flow and audit log, so you can test the whole governance path without an AI bill. The UI shows "Demo mode" when this is active.
 
+## Host it online (demo)
+
+One small Ubuntu server and one command: see [deploy/README.md](deploy/README.md) for the step-by-step AWS Lightsail guide (HTTPS included, no domain needed).
+
 ## Run the mobile app
 
 ```bash
