@@ -1,11 +1,13 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
-import { ErrorBox, Modal, PageHeader } from "@/components/ui";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { useToast } from "@/components/Toast";
+import { EmptyState, ErrorBox, Modal, PageHeader } from "@/components/ui";
 import { api } from "@/lib/api";
 import { date, money, titleCase } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
-import { STAGES, type Opportunity, type Stage } from "@/lib/types";
+import { STAGES, type Lead, type Opportunity, type Stage } from "@/lib/types";
 
 const HEAD: Record<Stage, string> = { new: "border-t-slate-400", contacted: "border-t-sky-500", qualified: "border-t-indigo-500", proposal: "border-t-violet-500", negotiation: "border-t-amber-500", won: "border-t-emerald-500", lost: "border-t-rose-500" };
 
@@ -16,20 +18,32 @@ export default function Pipeline() {
   const [err, setErr] = useState<string | null>(null);
   const [pending, setPending] = useState<{ opp: Opportunity; stage: Stage } | null>(null);
   const [reason, setReason] = useState("");
+  const [picking, setPicking] = useState(false);
+  const toast = useToast();
+  useEffect(() => { if (new URLSearchParams(window.location.search).get("new") === "1") setPicking(true); }, []);
 
   const move = async (opp: Opportunity, stage: Stage, win_loss_reason?: string) => {
     if (opp.stage === stage) return;
     if ((stage === "lost" || stage === "won") && win_loss_reason === undefined) { setPending({ opp, stage }); setReason(opp.win_loss_reason || ""); return; }
     const prev = data;
     setData((data || []).map((o) => (o.id === opp.id ? { ...o, stage } : o)));  // optimistic
-    try { await api(`/opportunities/${opp.id}/stage`, { method: "PATCH", body: { stage, win_loss_reason: win_loss_reason || null } }); setErr(null); reload(); }
+    try { await api(`/opportunities/${opp.id}/stage`, { method: "PATCH", body: { stage, win_loss_reason: win_loss_reason || null } }); setErr(null); toast(stage === "won" ? `🎉 “${opp.name}” won` : `Moved “${opp.name}” to ${titleCase(stage)}`); reload(); }
     catch (e) { setData(prev); setErr((e as Error).message); }
   };
 
   const total = (s: Stage) => (data || []).filter((o) => o.stage === s).reduce((a, o) => a + Number(o.amount), 0);
   return (
     <>
-      <PageHeader title="Opportunities" subtitle="Drag cards between stages. Won and lost ask for a reason." />
+      <PageHeader title="Deals pipeline" subtitle="Each card is a deal. Drag it to the right as it progresses (on a phone, use the dropdown on the card). Won and Lost ask for a short reason so you can learn from it."
+        actions={<button className="btn-primary" onClick={() => setPicking(true)}>+ New deal</button>} />
+      {data && data.length === 0 && (
+        <div className="card mb-4">
+          <EmptyState icon="📊" title="No deals yet" body="A deal is a lead you are actively trying to close, with a value and an expected close date. Pick a lead to turn into your first deal.">
+            <button className="btn-primary" onClick={() => setPicking(true)}>+ Create first deal</button>
+            <Link href="/leads?new=1" className="btn-secondary">Add a lead first</Link>
+          </EmptyState>
+        </div>
+      )}
       <ErrorBox error={error || err} />
       <div className="-mx-4 overflow-x-auto px-4 pb-4">
         <div className="flex min-w-max gap-3">
@@ -44,6 +58,7 @@ export default function Pipeline() {
                   <span className="text-xs tabular-nums text-slate-500">{money(total(s))}</span>
                 </div>
                 <div className="min-h-24 space-y-2">
+                  {cards.length === 0 && <div className="rounded-lg border border-dashed border-slate-300 px-2 py-6 text-center text-xs text-slate-400">Drop a deal here</div>}
                   {cards.map((o) => (
                     <div key={o.id} draggable onDragStart={() => setDrag(o.id)} onDragEnd={() => setDrag(null)}
                       className={`card cursor-grab p-3 text-sm active:cursor-grabbing ${drag === o.id ? "opacity-50" : ""}`}>
@@ -71,6 +86,22 @@ export default function Pipeline() {
           <div className="flex justify-end"><button className="btn-primary">Save</button></div>
         </form>
       </Modal>
+      <Modal open={picking} onClose={() => setPicking(false)} title="Which lead is this deal for?"><LeadPicker /></Modal>
     </>
+  );
+}
+
+function LeadPicker() {
+  const router = useRouter();
+  const [q, setQ] = useState("");
+  const { data } = useApi<{ items: Lead[] }>(`/leads?limit=8&q=${encodeURIComponent(q)}`);
+  return (
+    <div className="space-y-2">
+      <input autoFocus className="input" placeholder="Search leads by name or business…" value={q} onChange={(e) => setQ(e.target.value)} />
+      <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
+        {data?.items.map((l) => <li key={l.id}><button className="w-full px-3 py-2 text-left text-sm hover:bg-slate-50" onClick={() => router.push(`/leads/${l.id}?deal=1`)}>{l.title}<span className="ml-2 text-xs text-slate-400">{l.contact?.company}</span></button></li>)}
+        {data && !data.items.length && <li className="px-3 py-4 text-center text-sm text-slate-500">No leads found. <Link href="/leads?new=1" className="text-brand-600">Add a lead</Link></li>}
+      </ul>
+    </div>
   );
 }

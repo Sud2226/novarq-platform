@@ -61,13 +61,55 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
   );
 }
 
-export function Stat({ label, value, hint, tone }: { label: string; value: React.ReactNode; hint?: string; tone?: "warn" | "good" }) {
+export function Help({ text }: { text: string }) {
+  return (
+    <span className="group relative inline-flex cursor-help align-middle" tabIndex={0} aria-label={text}>
+      <span className="flex h-4 w-4 items-center justify-center rounded-full border border-slate-300 text-[10px] font-semibold text-slate-400">?</span>
+      <span role="tooltip" className="pointer-events-none absolute bottom-full left-1/2 z-40 mb-1.5 hidden w-56 -translate-x-1/2 rounded-lg bg-slate-900 px-3 py-2 text-xs font-normal normal-case leading-snug tracking-normal text-white shadow-lg group-hover:block group-focus:block">{text}</span>
+    </span>
+  );
+}
+
+export function EmptyState({ icon, title, body, children }: { icon: string; title: string; body: React.ReactNode; children?: React.ReactNode }) {
+  return (
+    <div className="flex flex-col items-center px-6 py-12 text-center">
+      <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-brand-50 text-2xl">{icon}</div>
+      <h3 className="text-base font-semibold text-slate-900">{title}</h3>
+      <p className="mt-1 max-w-md text-sm text-slate-500">{body}</p>
+      {children && <div className="mt-4 flex flex-wrap justify-center gap-2">{children}</div>}
+    </div>
+  );
+}
+
+export function Stat({ label, value, hint, tone, help }: { label: string; value: React.ReactNode; hint?: string; tone?: "warn" | "good"; help?: string }) {
   const c = tone === "warn" ? "text-rose-600" : tone === "good" ? "text-emerald-600" : "text-slate-900";
   return (
     <div className="card p-4">
-      <div className="text-xs font-medium text-slate-500">{label}</div>
+      <div className="flex items-center gap-1.5 text-xs font-medium text-slate-500">{label}{help && <Help text={help} />}</div>
       <div className={`mt-1 text-2xl font-semibold tabular-nums ${c}`}>{value}</div>
       {hint && <div className="mt-0.5 text-xs text-slate-400">{hint}</div>}
+    </div>
+  );
+}
+
+const at = (days: number, hour = 10) => { const d = new Date(); d.setDate(d.getDate() + days); d.setHours(hour, 0, 0, 0); return d; };
+const PRESETS: [string, () => Date][] = [
+  ["In 1 hour", () => { const d = new Date(Date.now() + 3600e3); d.setMinutes(0, 0, 0); return d; }],
+  ["Tomorrow 10 AM", () => at(1)],
+  ["In 3 days", () => at(3)],
+  ["Next week", () => at(7)],
+];
+const local = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+
+/** One-tap date chips so people don't have to fight the date picker. */
+export function DuePresets({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <div className="mt-1.5 flex flex-wrap gap-1">
+      {PRESETS.map(([label, fn]) => {
+        const v = local(fn());
+        return <button key={label} type="button" onClick={() => onChange(v)} className={`rounded-full px-2 py-0.5 text-[11px] ${value === v ? "bg-brand-600 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>{label}</button>;
+      })}
+      {value && <button type="button" onClick={() => onChange("")} className="rounded-full px-2 py-0.5 text-[11px] text-slate-400 hover:text-slate-600">Clear</button>}
     </div>
   );
 }

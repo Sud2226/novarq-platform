@@ -107,3 +107,30 @@ def stagnant_opportunities(ctx: Ctx, days: int = 14) -> list[dict]:
     cutoff = crm.now() - crm.timedelta(days=days)
     opps = ctx.db.scalars(crm.opp_query(ctx).where(Opportunity.stage.in_(OPEN_STAGES), Opportunity.stage_changed_at < cutoff).order_by(Opportunity.stage_changed_at).limit(25))
     return [{"id": o.id, "name": o.name, "stage": o.stage, "amount": float(o.amount), "days_in_stage": (crm.now() - o.stage_changed_at).days} for o in opps]
+
+
+def onboarding(ctx: Ctx) -> dict:
+    """Getting-started checklist + navigation badge counts for the current user."""
+    from ..models import AIActionApproval, AIAgentRun, Membership
+
+    def exists(q) -> bool:
+        return ctx.db.scalar(select(q.exists())) or False
+
+    leads = crm.lead_query(ctx)
+    steps = [
+        {"key": "lead", "done": exists(leads)},
+        {"key": "activity", "done": exists(crm.activity_query(ctx))},
+        {"key": "opportunity", "done": exists(crm.opp_query(ctx))},
+        {"key": "ai", "done": exists(select(AIAgentRun.id).where(AIAgentRun.tenant_id == ctx.tenant_id, AIAgentRun.user_id == ctx.user.id))},
+        {"key": "approval", "done": exists(select(AIActionApproval.id).where(AIActionApproval.tenant_id == ctx.tenant_id, AIActionApproval.approved_by == ctx.user.id))},
+    ]
+    if ctx.at_least("admin"):
+        team = ctx.db.scalar(select(func.count()).select_from(Membership).where(Membership.tenant_id == ctx.tenant_id)) or 0
+        steps.append({"key": "team", "done": team > 1})
+    acts = crm.activity_query(ctx).subquery()
+    overdue = ctx.db.scalar(select(func.count()).select_from(acts).where(acts.c.completed_at.is_(None), acts.c.due_at < crm.now())) or 0
+    pq = select(func.count()).select_from(AIActionApproval).where(AIActionApproval.tenant_id == ctx.tenant_id, AIActionApproval.status == "pending")
+    if not ctx.sees_all:
+        pq = pq.where(AIActionApproval.requested_by == ctx.user.id)
+    return {"steps": steps, "completed": sum(s["done"] for s in steps), "total": len(steps),
+            "overdue_activities": overdue, "pending_approvals": ctx.db.scalar(pq) or 0}

@@ -1,12 +1,14 @@
 "use client";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useToast } from "@/components/Toast";
+import { useOnboarding } from "@/lib/onboarding";
 import { ActivityForm } from "@/components/ActivityForm";
 import { ApprovalCard } from "@/components/ApprovalCard";
 import { LeadForm } from "@/components/LeadForm";
 import { Markdown } from "@/components/Markdown";
-import { ErrorBox, Modal, PageHeader, PriorityBadge, ScorePill, StageBadge } from "@/components/ui";
+import { ErrorBox, Help, Modal, PageHeader, PriorityBadge, ScorePill, StageBadge } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { date, dateTime, isOverdue, money, titleCase } from "@/lib/format";
@@ -28,23 +30,28 @@ export default function LeadDetail() {
   const [aiBusy, setAiBusy] = useState<string | null>(null);
   const [aiErr, setAiErr] = useState<string | null>(null);
   const [draftView, setDraftView] = useState<Draft | null>(null);
+  const toast = useToast();
+  const { refresh: refreshOnboarding } = useOnboarding();
+  useEffect(() => { if (new URLSearchParams(window.location.search).get("deal") === "1") setOppOpen(true); }, []);
 
   const l = lead.data;
-  const refreshAll = () => { lead.reload(); acts.reload(); opps.reload(); drafts.reload(); history.reload(); };
+  const refreshAll = () => { lead.reload(); acts.reload(); opps.reload(); drafts.reload(); history.reload(); refreshOnboarding(); };
   const runAgent = async (agent: string, instruction?: string) => {
     setAiBusy(agent); setAiErr(null);
     try { setAi(await api<ChatResponse>("/ai/agents/run", { body: { agent_type: agent, lead_id: id, instruction } })); }
     catch (e) { setAiErr((e as Error).message); } finally { setAiBusy(null); }
   };
   const setStatus = async (status: string) => {
-    await api(`/leads/${id}`, { method: "PATCH", body: { status } }).catch((e) => alertErr(e));
+    try { await api(`/leads/${id}`, { method: "PATCH", body: { status } }); toast(`Status changed to ${titleCase(status)}`); }
+    catch (e) { alertErr(e); }
     refreshAll();
   };
   const alertErr = (e: unknown) => setAiErr((e as Error).message);
-  const complete = async (a: Activity) => { await api(`/activities/${a.id}/complete`, { method: "POST" }); refreshAll(); };
+  const complete = async (a: Activity) => { await api(`/activities/${a.id}/complete`, { method: "POST" }); toast("Marked as done"); refreshAll(); };
   const archive = async () => {
     if (!confirm("Archive this lead?")) return;
     await api(`/leads/${id}`, { method: "DELETE" });
+    toast("Lead archived");
     router.push("/leads");
   };
 
@@ -52,6 +59,13 @@ export default function LeadDetail() {
   if (!l) return <div className="text-sm text-slate-500">Loading…</div>;
   const c = l.contact;
   const phoneDigits = c?.phone?.replace(/\D/g, "");
+  const closed = ["won", "lost"].includes(l.status);
+  const openTask = acts.data?.find((a) => !a.completed_at && a.due_at);
+  const next: { text: string; action?: React.ReactNode } | null = closed ? null
+    : isOverdue(l.next_follow_up_at) ? { text: `Follow-up was due ${dateTime(l.next_follow_up_at)}. Get in touch now, then log what happened below.` }
+    : !l.next_follow_up_at && !openTask ? { text: "No follow-up is planned for this lead. Log your next call or meeting with a reminder below so it isn't forgotten." }
+    : opps.data && !opps.data.length && ["qualified", "proposal", "negotiation"].includes(l.status) ? { text: "This lead is qualified. Create a deal to track its value on the pipeline board.", action: <button className="btn-primary py-1 text-xs" onClick={() => setOppOpen(true)}>+ Create deal</button> }
+    : null;
   return (
     <>
       <Link href="/leads" className="mb-2 inline-block text-xs text-slate-500 hover:text-slate-800">← Leads</Link>
@@ -59,6 +73,8 @@ export default function LeadDetail() {
         actions={<><button className="btn-secondary" onClick={() => setEditing(true)}>Edit</button><button className="btn-ghost text-rose-600" onClick={archive}>Archive</button></>} />
       {l.duplicate_of.length > 0 && <div className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">Possible duplicate: {l.duplicate_of.map((d, i) => <Link key={d} href={`/leads/${d}`} className="underline">{i ? ", " : ""}lead {i + 1}</Link>)} share this email or phone.</div>}
 
+      {next && <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-brand-100 bg-brand-50 px-4 py-3 text-sm text-slate-700"><span><span className="mr-1.5 font-semibold text-brand-700">Next step:</span>{next.text}</span>{next.action}</div>}
+      <div className="mb-1 text-xs text-slate-500">Where is this lead now? Click to update.</div>
       <div className="mb-4 flex flex-wrap gap-1">
         {STAGES.map((s) => (
           <button key={s} onClick={() => setStatus(s)} className={`rounded-full px-3 py-1 text-xs font-medium ${l.status === s ? "bg-brand-600 text-white" : "bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50"}`}>{titleCase(s)}</button>
@@ -68,7 +84,7 @@ export default function LeadDetail() {
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-2">
           <section className="card grid grid-cols-2 gap-x-6 gap-y-3 p-5 text-sm md:grid-cols-3">
-            <Info label="Score"><ScorePill score={l.score} /></Info>
+            <Info label={<span className="inline-flex items-center gap-1">Score <Help text="0 to 100. Higher means more likely to buy. It rises with progress, priority, value and recent activity." /></span>}><ScorePill score={l.score} /></Info>
             <Info label="Status"><StageBadge stage={l.status} /></Info>
             <Info label="Priority"><PriorityBadge p={l.priority} /></Info>
             <Info label="Estimated value">{money(l.estimated_value)}</Info>
@@ -85,14 +101,14 @@ export default function LeadDetail() {
           </section>
 
           <section className="card p-5">
-            <div className="mb-3 flex items-center justify-between"><h2 className="text-sm font-semibold">Opportunities</h2><button className="btn-secondary py-1 text-xs" onClick={() => setOppOpen(true)}>+ Opportunity</button></div>
+            <div className="mb-3 flex items-center justify-between"><h2 className="text-sm font-semibold">Deals</h2><button className="btn-secondary py-1 text-xs" onClick={() => setOppOpen(true)}>+ Deal</button></div>
             {opps.data?.length ? (
               <ul className="divide-y divide-slate-100 text-sm">{opps.data.map((o) => <li key={o.id} className="flex items-center justify-between py-2"><span>{o.name}</span><span className="flex items-center gap-2"><StageBadge stage={o.stage} /><span className="tabular-nums">{money(o.amount)}</span><span className="text-xs text-slate-500">close {date(o.expected_close_date)}</span></span></li>)}</ul>
-            ) : <p className="text-sm text-slate-500">No opportunity yet. Create one to track it on the pipeline board.</p>}
+            ) : <p className="text-sm text-slate-500">No deal yet. When this lead is ready to buy, create a deal to track its value on the pipeline board.</p>}
           </section>
 
           <section className="card p-5">
-            <h2 className="mb-3 text-sm font-semibold">Log activity</h2>
+            <h2 className="mb-1 text-sm font-semibold">Log a call, email or note</h2><p className="mb-3 text-xs text-slate-500">Record what happened, or set a reminder for what happens next.</p>
             <ActivityForm leadId={id} onSaved={refreshAll} />
             <h2 className="mb-2 mt-6 text-sm font-semibold">Timeline</h2>
             <ol className="relative space-y-3 border-l border-slate-200 pl-4">
@@ -106,14 +122,14 @@ export default function LeadDetail() {
                   <p className="whitespace-pre-wrap text-slate-700">{a.description}</p>
                 </li>
               ))}
-              {acts.data?.length === 0 && <li className="text-sm text-slate-500">No activity yet.</li>}
+              {acts.data?.length === 0 && <li className="text-sm text-slate-500">Nothing logged yet. Everything you log above appears here in order.</li>}
             </ol>
           </section>
         </div>
 
         <div className="space-y-4">
           <section className="card p-5">
-            <h2 className="mb-3 text-sm font-semibold">✦ AI recommendations</h2>
+            <h2 className="mb-1 text-sm font-semibold">✦ AI assistant</h2><p className="mb-3 text-xs text-slate-500">One click to get a summary or a ready-to-send draft for this lead.</p>
             <div className="flex flex-wrap gap-2">
               <button className="btn-secondary py-1.5 text-xs" disabled={!!aiBusy} onClick={() => runAgent("lead_assistant")}>{aiBusy === "lead_assistant" ? "Thinking…" : "Summarise & next action"}</button>
               <button className="btn-secondary py-1.5 text-xs" disabled={!!aiBusy} onClick={() => runAgent("followup_assistant", "Draft a follow-up email for this lead.")}>{aiBusy === "followup_assistant" ? "Thinking…" : "Draft follow-up"}</button>
@@ -138,7 +154,7 @@ export default function LeadDetail() {
       </div>
 
       <Modal open={editing} onClose={() => setEditing(false)} title="Edit lead" wide><LeadForm lead={l} onSaved={() => { setEditing(false); refreshAll(); }} /></Modal>
-      <Modal open={oppOpen} onClose={() => setOppOpen(false)} title="New opportunity"><OppForm lead={l} onSaved={() => { setOppOpen(false); refreshAll(); }} /></Modal>
+      <Modal open={oppOpen} onClose={() => setOppOpen(false)} title="New deal"><OppForm lead={l} onSaved={() => { setOppOpen(false); toast("Deal created. You can find it on the pipeline board."); refreshAll(); }} /></Modal>
       <Modal open={!!draftView} onClose={() => setDraftView(null)} title={draftView?.subject || ""} wide>
         {draftView && <DraftBody d={draftView} />}
       </Modal>
@@ -146,7 +162,7 @@ export default function LeadDetail() {
   );
 }
 
-function Info({ label, children }: { label: string; children: React.ReactNode }) {
+function Info({ label, children }: { label: React.ReactNode; children: React.ReactNode }) {
   return <div><div className="text-xs text-slate-500">{label}</div><div className="mt-0.5">{children}</div></div>;
 }
 

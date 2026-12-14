@@ -1,7 +1,7 @@
 import { router } from "expo-router";
 import { useState } from "react";
 import { Alert, FlatList, Platform, Pressable, ScrollView, Text, View } from "react-native";
-import { Empty, ErrorText, Pill, s } from "../../components/ui";
+import { EmptyState, ErrorText, Hint, Pill, s } from "../../components/ui";
 import { api } from "../../lib/api";
 import { cap, money } from "../../lib/format";
 import { C, STAGE_COLOR } from "../../lib/theme";
@@ -35,7 +35,8 @@ export default function Pipeline() {
         })}
       </ScrollView>
       <View style={{ paddingHorizontal: 12, gap: 4 }}>
-        <Text style={s.muted}>{list.length} opportunities · {money(total)} · tap a card to move it</Text>
+        <Text style={s.muted}>{list.length} deal(s) · {money(total)}</Text>
+        {!!data?.length && <Hint text="Tap a deal to move it to the next stage. Long-press to open its lead." />}
         <ErrorText error={error || err} />
       </View>
       <FlatList
@@ -44,7 +45,9 @@ export default function Pipeline() {
         refreshing={loading}
         onRefresh={reload}
         contentContainerStyle={{ padding: 12, gap: 8 }}
-        ListEmptyComponent={!loading ? <Empty text={`Nothing in ${cap(stage)}.`} /> : undefined}
+        ListEmptyComponent={loading ? undefined : data && !data.length
+          ? <EmptyState icon="📊" title="No deals yet" body="A deal is a lead you're actively trying to close, with a value. Open a lead and tap “+ Deal” to add one." action="Go to leads" onAction={() => router.push("/leads")} />
+          : <EmptyState icon="📭" title={`Nothing in ${cap(stage)}`} body="Tap another stage above to see its deals." />}
         renderItem={({ item: o }) => (
           <Pressable style={[s.card, { gap: 4, borderLeftWidth: 4, borderLeftColor: STAGE_COLOR[o.stage] }]} onPress={() => chooseStage(o)} onLongPress={() => o.lead_id && router.push({ pathname: "/lead/[id]", params: { id: o.lead_id } })}>
             <Text style={s.h2}>{o.name}</Text>

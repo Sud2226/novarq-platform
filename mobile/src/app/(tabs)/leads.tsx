@@ -1,7 +1,7 @@
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { FlatList, Pressable, Text, TextInput, View } from "react-native";
-import { Empty, ErrorText, Pill, PriorityPill, StagePill, s } from "../../components/ui";
+import { EmptyState, ErrorText, Pill, PriorityPill, StagePill, s } from "../../components/ui";
 import { money, overdue, when } from "../../lib/format";
 import { C } from "../../lib/theme";
 import type { Lead } from "../../lib/types";
@@ -19,8 +19,8 @@ export default function Leads() {
   return (
     <View style={s.screen}>
       <View style={{ padding: 12, gap: 8 }}>
-        <TextInput style={s.input} placeholder="Search leads…" placeholderTextColor={C.faint} value={q} onChangeText={setQ} />
-        <View style={s.row}>{FILTERS.map(([k, label]) => <Pill key={k} text={label} active={fu === k} onPress={() => setFu(k)} />)}</View>
+        <TextInput style={s.input} placeholder="Search by name, business or phone…" placeholderTextColor={C.faint} value={q} onChangeText={setQ} />
+        <View style={[s.row, { flexWrap: "wrap" }]}>{FILTERS.map(([k, label]) => <Pill key={k} text={label} active={fu === k} onPress={() => setFu(k)} />)}</View>
         <ErrorText error={error} />
       </View>
       <FlatList
@@ -29,7 +29,9 @@ export default function Leads() {
         refreshing={loading}
         onRefresh={reload}
         contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 96, gap: 8 }}
-        ListEmptyComponent={!loading ? <Empty text="No leads yet. Tap + to add one." /> : undefined}
+        ListEmptyComponent={loading ? undefined : dq || fu
+          ? <EmptyState icon="🔍" title="No leads match" body="Try another search or filter." action="Show all leads" onAction={() => { setQ(""); setFu(""); }} />
+          : <EmptyState icon="👋" title="No leads yet" body="A lead is anyone who might buy from you. Add the next customer who calls or messages you, and we'll remind you to follow up." action="+ Add a lead" onAction={() => router.push("/lead/new")} />}
         renderItem={({ item: l }) => (
           <Pressable style={[s.card, { gap: 6 }]} onPress={() => router.push({ pathname: "/lead/[id]", params: { id: l.id } })}>
             <View style={[s.row, { justifyContent: "space-between" }]}>

@@ -33,7 +33,13 @@ export default function AI() {
       <ScrollView ref={scroll} contentContainerStyle={[s.pad, { paddingBottom: 24 }]} onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}>
         {!msgs.length && (
           <View style={{ gap: 8 }}>
-            <Text style={s.muted}>Ask about your leads and pipeline. I only read data you're allowed to see, and anything I want to change waits for your approval.</Text>
+            <View style={[s.card, { gap: 6 }]}>
+              <Text style={s.h2}>How it works</Text>
+              <Text style={s.body}>1. Ask in plain words, like “who should I call today?”</Text>
+              <Text style={s.body}>2. I look up only the data your role can see.</Text>
+              <Text style={s.body}>3. If I suggest a change, nothing happens until you tap Approve.</Text>
+            </View>
+            <Text style={[s.muted, { marginTop: 4 }]}>Try one of these:</Text>
             {PROMPTS.map((p) => (
               <Pressable key={p} onPress={() => send(p)} style={[s.card, { paddingVertical: 10 }]}><Text style={[s.body, { color: C.brand }]}>{p}</Text></Pressable>
             ))}
@@ -51,7 +57,7 @@ export default function AI() {
         <ErrorText error={err} />
       </ScrollView>
       <View style={[s.row, { padding: 10, borderTopWidth: 1, borderTopColor: C.border, backgroundColor: "#fff" }]}>
-        <TextInput style={[s.input, { flex: 1 }]} placeholder="Ask LeadPilot AI…" placeholderTextColor={C.faint} value={input} onChangeText={setInput} onSubmitEditing={() => send(input)} returnKeyType="send" />
+        <TextInput style={[s.input, { flex: 1 }]} placeholder="Ask a question…" placeholderTextColor={C.faint} value={input} onChangeText={setInput} onSubmitEditing={() => send(input)} returnKeyType="send" />
         <Button title="Send" onPress={() => send(input)} disabled={!input.trim() || busy} />
       </View>
     </KeyboardAvoidingView>

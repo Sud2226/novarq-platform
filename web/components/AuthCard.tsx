@@ -9,6 +9,11 @@ export function AuthCard({ title, children, footer }: { title: string; children:
         </div>
         <div className="card p-6">{children}</div>
         {footer && <div className="mt-4 text-center text-sm text-slate-600">{footer}</div>}
+        <ul className="mt-6 space-y-2 text-sm text-slate-600">
+          <li className="flex gap-2"><span className="text-brand-600">✓</span>Keep every lead, call and follow-up in one place</li>
+          <li className="flex gap-2"><span className="text-brand-600">✓</span>Get reminders so no customer is forgotten</li>
+          <li className="flex gap-2"><span className="text-brand-600">✦</span>Ask the AI who to call next. It never changes data without your OK</li>
+        </ul>
       </div>
     </div>
   );
