@@ -59,7 +59,11 @@ A Hostinger **VPS** (KVM 2, Mumbai, *Ubuntu 24.04 with Docker*) runs the whole s
 ## Going live on Instagram
 1. Set up a Meta app with **Instagram API with Instagram Login** → `docs/API_INTEGRATIONS.md`.
 2. Give the API a public HTTPS URL and public media storage (S3/R2 or `PUBLIC_MEDIA_BASE_URL`): Meta downloads the MP4 itself.
-3. Connect the account on the **Instagram** page, approve a reel, schedule it (IST) or **Publish now**.
+3. Open **Settings → Integrations → Instagram**. Enter the App ID and Secret (encrypted at rest), validate them, register the redirect URI and
+   connect one or more accounts. Pick a default publishing account, then run **Test connection** (it checks the token, each permission and media access with Meta).
+4. Approve a reel, then schedule it (IST) or **Publish now**.
+
+Database migrations run automatically at start-up (`backend/app/migrations.py`, additive only). Secrets are redacted from all logs.
 
 ## Project layout
 ```

@@ -13,6 +13,7 @@ from ..jobs import handler, job_log
 from ..models import AccountSnapshot, Episode, Fact, InstagramAccount, MediaInsight, PublishJob, PublishStatus, Reel, Series
 from ..security import decrypt_token
 from . import instagram as ig
+from .ig_integration import apply_profile, record_api_error
 
 KEYS = ["views", "reach", "likes", "comments", "shares", "saved", "total_interactions"]
 
@@ -24,12 +25,16 @@ def refresh_insights(job_id: int | None = None, reel_id: int | None = None, **_)
     with ig.http_client() as http, session_scope() as s:
         tokens: dict[int, str] = {}
         for acct in s.scalars(select(InstagramAccount).where(InstagramAccount.active.is_(True))).all():
+            if acct.reauth_required:
+                continue
             tokens[acct.id] = decrypt_token(acct.access_token_enc)
             try:
                 me = ig.InstagramClient(tokens[acct.id], http).me()
-                acct.followers_count = me.get("followers_count")
+                apply_profile(acct, me)
                 s.add(AccountSnapshot(account_id=acct.id, followers_count=me.get("followers_count"), media_count=me.get("media_count")))
             except ig.IGError as e:
+                if ig.is_token_error(e):
+                    record_api_error(acct, e)
                 job_log(job_id, f"account {acct.username}: {e}")
         q = select(PublishJob).where(PublishJob.status == PublishStatus.published.value, PublishJob.published_at >= since)
         if reel_id:

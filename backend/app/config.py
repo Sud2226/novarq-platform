@@ -18,7 +18,8 @@ class Settings(BaseSettings):
 
     # --- App ---------------------------------------------------------------
     app_env: str = "development"
-    app_secret_key: str = ""  # REQUIRED in production: used to encrypt OAuth tokens at rest
+    app_secret_key: str = ""  # REQUIRED in production: encrypts OAuth tokens and the Meta app secret at rest
+    app_secret_key_previous: str = ""  # set only while rotating APP_SECRET_KEY (old value; decrypt-only)
     studio_api_token: str = ""  # Bearer token for the studio API. Empty = auth disabled (dev only)
     database_url: str = f"sqlite:///{BACKEND_DIR / 'data' / 'timemachine.db'}"
     redis_url: str = ""  # Empty = background jobs run in-process threads (dev mode)

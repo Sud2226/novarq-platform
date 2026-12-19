@@ -178,6 +178,38 @@ class InstagramAccount(Base):
     followers_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     connected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    # --- added in migration 2 (multi-account integration) ---
+    name: Mapped[str] = mapped_column(String(200), default="")
+    profile_picture_url: Mapped[str] = mapped_column(Text, default="")  # Meta CDN URL; expires, refreshed on sync
+    media_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    is_default: Mapped[bool] = mapped_column(Boolean, default=False)
+    app_id: Mapped[str] = mapped_column(String(40), default="")  # Meta app the token was issued to
+    last_sync_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_error: Mapped[str] = mapped_column(Text, default="")
+    reauth_required: Mapped[bool] = mapped_column(Boolean, default=False)  # set only when Meta rejects the token/permission
+    permission_checks: Mapped[dict] = mapped_column(JSON, default=dict)  # scope -> {status, detail, checked_at}
+
+
+class IntegrationSetting(Base):
+    """Admin-editable integration config. One row per provider ('instagram').
+
+    Credentials here override INSTAGRAM_APP_ID / INSTAGRAM_APP_SECRET only when BOTH are saved.
+    The app secret is Fernet-encrypted with APP_SECRET_KEY and never returned by the API.
+    """
+    __tablename__ = "integration_settings"
+    provider: Mapped[str] = mapped_column(String(40), primary_key=True)
+    app_id: Mapped[str] = mapped_column(String(40), default="")
+    app_secret_enc: Mapped[str] = mapped_column(Text, default="")
+    api_version: Mapped[str] = mapped_column(String(16), default="")  # empty = use INSTAGRAM_API_VERSION
+    public_base_url: Mapped[str] = mapped_column(String(300), default="")  # empty = use API_PUBLIC_URL
+    validation_status: Mapped[str] = mapped_column(String(24), default="never")  # never|app_recognised|rejected|error|verified
+    validation_message: Mapped[str] = mapped_column(Text, default="")
+    validated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    validated_app_id: Mapped[str] = mapped_column(String(40), default="")
+    secret_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_test: Mapped[dict] = mapped_column(JSON, default=dict)
+    last_test_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
 
 class OAuthState(Base):
@@ -185,6 +217,10 @@ class OAuthState(Base):
     state: Mapped[str] = mapped_column(String(80), primary_key=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     used: Mapped[bool] = mapped_column(Boolean, default=False)
+    # --- added in migration 2: the exact values used to start this login, replayed at token exchange ---
+    redirect_uri: Mapped[str] = mapped_column(String(400), default="")
+    app_id: Mapped[str] = mapped_column(String(40), default="")
+    expected_account_id: Mapped[int | None] = mapped_column(Integer, nullable=True)  # set by "Reauthorize"
 
 
 class PublishJob(Base):

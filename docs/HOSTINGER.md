@@ -40,16 +40,29 @@ The first build takes 5–10 minutes. At the end it prints:
 - your **studio token**. Open the studio, paste the token once, and that browser stays unlocked.
 - the **Instagram OAuth redirect URI** to register in your Meta app.
 
-## 5. Add your keys
+## 5. Connect Instagram (in the studio, no server edits)
+Open **Settings → Integrations → Instagram** (`/settings/integrations/instagram`) and follow the 9 steps: create the Meta app,
+paste the Instagram App ID and App Secret, validate, copy the redirect URI into Meta, connect your account, run **Test connection**.
+The App Secret is encrypted with `APP_SECRET_KEY` and stored in Postgres; it is never shown again. Changes apply at once, with no redeploy.
+
+`INSTAGRAM_APP_ID` / `INSTAGRAM_APP_SECRET` in `.env` still work. Credentials saved in the studio take precedence only when
+both are saved there, and **Use server environment instead** switches back.
+
+## 5b. Other API keys (optional)
 ```bash
-nano /opt/time-machine-india/.env      # fill INSTAGRAM_APP_ID / SECRET, optional ANTHROPIC / OPENAI / ELEVENLABS keys
+nano /opt/time-machine-india/.env      # optional ANTHROPIC / OPENAI / ELEVENLABS keys
 bash /opt/time-machine-india/deploy/hostinger/install.sh   # applies them (keeps data and secrets)
 ```
+
+**Rotating `APP_SECRET_KEY`:** copy its current value into `APP_SECRET_KEY_PREVIOUS`, set a new `APP_SECRET_KEY`, and run
+`update.sh`. On start-up the API re-encrypts every stored token and app secret under the new key. Then remove `APP_SECRET_KEY_PREVIOUS`.
+Never change `APP_SECRET_KEY` without this step, or stored tokens and the app secret become unreadable.
 
 ## 6. Use your own domain (optional, any time)
 1. Add a DNS **A record** for `studio.yourdomain.com` → the VPS IP.
 2. Run `bash /opt/time-machine-india/deploy/hostinger/install.sh studio.yourdomain.com`. Caddy gets a certificate for the new name, and `.env` is updated.
-3. In the Meta app, replace the OAuth redirect URI with `https://studio.yourdomain.com/api/instagram/callback`.
+3. In **Settings → Integrations → Instagram → step 5**, change the domain. The new redirect URI is generated for you.
+   Register it in the Meta app (step 6) and reauthorize each account.
 
 ## Day-to-day
 | Task | Command (in `/opt/time-machine-india`) |

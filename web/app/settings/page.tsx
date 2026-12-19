@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { API, api, fmtDate, getToken, useApi } from "@/lib/api";
 import { ActionButton, Badge, Card, Empty, ErrorBox, PageHead } from "@/components/ui";
@@ -22,14 +23,20 @@ export default function Settings() {
       </Card>
       <ErrorBox error={prov.error || pol.error} />
       {p && (
-        <Card title="Integrations (read from server environment)">
+        <Card title="Integrations">
+          <Link href="/settings/integrations/instagram" className="integ-link" style={{ marginBottom: 14 }} data-testid="ig-integration-link">
+            <span className="avatar" style={{ width: 38, height: 38, fontSize: 16 }}>IG</span>
+            <span className="grow"><b>Instagram</b><div className="small muted">Meta app credentials, redirect URI, connected accounts, permissions and connection test</div></span>
+            <Badge value={p.instagram.label ?? (p.instagram.configured ? "configured" : "not configured")} tone={p.instagram.status === "connected" ? "good" : ["validation_failed", "token_expired", "reauthorization_required", "integration_error"].includes(p.instagram.status) ? "bad" : p.instagram.configured ? "info" : "warn"} />
+            <span className="muted">›</span>
+          </Link>
+          <p className="small muted" style={{ marginTop: 0 }}>The services below are read from the server environment:</p>
           <table><tbody>
             <tr><td>Research & scripts (LLM)</td><td><Badge value={p.llm.engine} tone={p.llm.engine === "offline" ? "warn" : "good"} /> {p.llm.model}</td></tr>
             <tr><td>Scene images</td><td><Badge value={p.images.engine} tone={p.images.engine === "procedural" ? "warn" : "good"} /> {p.images.model}</td></tr>
             <tr><td>Voiceover</td><td><Badge value={p.tts.engine} tone={p.tts.engine === "none" ? "warn" : "good"} /></td></tr>
             <tr><td>Animation</td><td><Badge value={p.motion.engine} tone="good" /> <span className="muted small">{p.motion.note}</span></td></tr>
             <tr><td>Music</td><td><Badge value={p.music.engine} tone="good" /> <span className="muted small">{p.music.note}</span></td></tr>
-            <tr><td>Instagram</td><td><Badge value={p.instagram.configured ? "configured" : "not configured"} tone={p.instagram.configured ? "good" : "warn"} /> <span className="mono small">{p.instagram.api_version}</span></td></tr>
             <tr><td>Storage</td><td><Badge value={p.storage.engine} tone="info" /> {p.storage.public ? <Badge value="public URL ready" tone="good" /> : <Badge value="no public URL" tone="warn" />}</td></tr>
             <tr><td>Background jobs</td><td><Badge value={p.jobs.engine} tone={p.jobs.engine === "celery" ? "good" : "warn"} /></td></tr>
           </tbody></table>

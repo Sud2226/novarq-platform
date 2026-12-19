@@ -1,0 +1,97 @@
+"""Settings → Integrations → Instagram. All routes require the studio admin token (see main.py)."""
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ..db import get_db
+from ..models import InstagramAccount
+from ..services import ig_integration as svc, instagram as ig
+from ..services.ig_config import normalise_base_url, redirect_uri_for, resolve
+
+router = APIRouter(prefix="/api/integrations/instagram", tags=["integrations"])
+
+
+class ConfigIn(BaseModel):
+    app_id: str | None = Field(default=None, max_length=40)
+    app_secret: str | None = Field(default=None, max_length=200)  # omitted/empty = keep the stored secret
+    api_version: str | None = Field(default=None, max_length=16)
+    public_base_url: str | None = Field(default=None, max_length=300)
+    clear_credentials: bool = False  # revert to INSTAGRAM_APP_ID / INSTAGRAM_APP_SECRET from the environment
+
+
+@router.get("/config")
+def get_config(db: Session = Depends(get_db)):
+    return svc.config_view(db)
+
+
+@router.put("/config")
+def put_config(body: ConfigIn, db: Session = Depends(get_db)):
+    try:
+        return svc.save_config(db, **body.model_dump())
+    except ValueError as e:  # ConfigError and URL validation
+        raise HTTPException(422, str(e)) from e
+
+
+@router.get("/redirect-uri")
+def preview_redirect(domain: str):
+    """Regenerate the callback URL for a domain the admin is typing (nothing is saved)."""
+    try:
+        base = normalise_base_url(domain)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+    return {"public_base_url": base, "redirect_uri": redirect_uri_for(base)}
+
+
+@router.post("/validate")
+def validate(db: Session = Depends(get_db)):
+    try:
+        with ig.http_client() as c:
+            return svc.validate(db, c)
+    except svc.ConfigError as e:
+        raise HTTPException(409, str(e)) from e
+
+
+@router.get("/status")
+def status(db: Session = Depends(get_db)):
+    cfg = resolve(db)
+    accts = db.scalars(select(InstagramAccount).order_by(InstagramAccount.is_default.desc(), InstagramAccount.id)).all()
+    r = svc.row(db)
+    return {**svc.overall_status(db, cfg), "accounts": [svc.account_view(db, a, cfg) for a in accts],
+            "last_test": (r.last_test or None) if r else None}
+
+
+class TestIn(BaseModel):
+    account_id: int | None = None
+
+
+@router.post("/test")
+def test(body: TestIn | None = None, db: Session = Depends(get_db)):
+    with ig.http_client() as c:
+        return svc.test_connection(db, c, body.account_id if body else None)
+
+
+class AccountIn(BaseModel):
+    account_id: int
+
+
+@router.post("/disconnect")
+def disconnect(body: AccountIn, db: Session = Depends(get_db)):
+    from .publishing import disconnect_account
+
+    a = db.get(InstagramAccount, body.account_id)
+    if a is None:
+        raise HTTPException(404, "Account not found")
+    disconnect_account(db, a)
+    return svc.account_view(db, a, resolve(db))
+
+
+@router.post("/default")
+def make_default(body: AccountIn, db: Session = Depends(get_db)):
+    try:
+        a = svc.set_default(db, body.account_id)
+    except svc.ConfigError as e:
+        raise HTTPException(409, str(e)) from e
+    return svc.account_view(db, a, resolve(db))

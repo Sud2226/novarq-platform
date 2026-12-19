@@ -10,21 +10,24 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, select
 
-from . import __version__
+from . import __version__, logsafe
 from .config import get_settings
 from .db import create_all, session_scope
 from .jobs import start_dev_ticker
 from .models import Series
-from .routers import analytics, publishing, reels, research, series, system
-from .security import require_api_token
+from .routers import analytics, integrations, publishing, reels, research, series, system
+from .security import require_api_token, rotate_secrets
 from .storage import media_root
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+logsafe.install()
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     create_all()
+    logsafe.install()  # uvicorn has configured its handlers by now
+    rotate_secrets()
     if os.getenv("SEED_ON_START", "1") == "1":
         with session_scope() as s:
             empty = (s.scalar(select(func.count(Series.id))) or 0) == 0
@@ -43,7 +46,8 @@ app.add_middleware(CORSMiddleware, allow_origins=[settings.web_origin], allow_cr
                    allow_methods=["*"], allow_headers=["*"])
 
 guard = [Depends(require_api_token)]
-for r in (system.router, research.router, series.router, reels.router, publishing.router, analytics.router):
+for r in (system.router, research.router, series.router, reels.router, publishing.router, analytics.router,
+          integrations.router):
     app.include_router(r, dependencies=guard)
 app.include_router(publishing.oauth_router)
 app.mount("/media", StaticFiles(directory=str(media_root())), name="media")

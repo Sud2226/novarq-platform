@@ -165,7 +165,7 @@ def reject(reel_id: int, body: DecisionIn, db: Session = Depends(get_db)):
 
 
 class ScheduleIn(BaseModel):
-    account_id: int
+    account_id: int | None = None  # None = the default publishing account
     date: str  # YYYY-MM-DD, in timezone
     time: str  # HH:MM
     timezone: str | None = None
@@ -185,7 +185,7 @@ def schedule(reel_id: int, body: ScheduleIn, db: Session = Depends(get_db)):
 
 
 class PublishNowIn(BaseModel):
-    account_id: int
+    account_id: int | None = None  # None = the default publishing account
     confirm: bool = False
 
 

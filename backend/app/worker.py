@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 from celery import Celery
+from celery.signals import after_setup_logger, after_setup_task_logger
 
 from .config import get_settings
 from .db import create_all
@@ -21,6 +22,17 @@ celery_app.conf.update(
     task_routes={"tm.tick": {"queue": "default"}},
     beat_schedule={"tick-every-minute": {"task": "tm.tick", "schedule": 60.0}},
 )
+
+
+@after_setup_logger.connect
+@after_setup_task_logger.connect
+def _redact_logs(logger=None, **_):  # noqa: ANN001
+    from . import logsafe
+
+    logsafe.install()
+    if logger is not None:
+        for h in logger.handlers:
+            h.addFilter(logsafe.RedactFilter())
 
 
 @celery_app.task(name="tm.run_job")

@@ -12,13 +12,13 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..config import get_settings
 from ..db import get_db
 from ..jobs import enqueue
 from ..models import InstagramAccount, OAuthState, PublishJob, PublishStatus, Reel, ReelStatus, ScheduleSlot, Series
 from ..security import TokenCryptoError, decrypt_token, encrypt_token
 from ..serializers import account as ser_acct, publish_job as ser_pj
-from ..services import instagram as ig, scheduler
+from ..services import ig_integration as igsvc, instagram as ig, scheduler
+from ..services.ig_config import resolve, web_base
 from ..services.approvals import ApprovalRequired, require_approval
 
 router = APIRouter(prefix="/api", tags=["publishing"])
@@ -27,71 +27,105 @@ oauth_router = APIRouter(prefix="/api", tags=["oauth"])  # no studio auth: Insta
 
 @router.get("/instagram/accounts")
 def accounts(db: Session = Depends(get_db)):
-    s = get_settings()
-    return {"configured": bool(s.instagram_app_id and s.instagram_app_secret and s.app_secret_key),
-            "redirect_uri": s.instagram_redirect_uri, "scopes": s.instagram_scopes.split(","),
-            "accounts": [ser_acct(a) for a in db.scalars(select(InstagramAccount).order_by(InstagramAccount.id)).all()]}
+    cfg = resolve(db)
+    return {"configured": cfg.ready, "source": cfg.source, "redirect_uri": cfg.redirect_uri, "scopes": cfg.scopes,
+            "default_account_id": (igsvc.default_account(db).id if igsvc.default_account(db) else None),
+            "accounts": [{**ser_acct(a), **igsvc.account_view(db, a, cfg)}
+                         for a in db.scalars(select(InstagramAccount).order_by(InstagramAccount.id)).all()]}
 
 
 @router.get("/instagram/connect")
-def connect(db: Session = Depends(get_db)):
-    s = get_settings()
-    if not (s.instagram_app_id and s.instagram_app_secret):
-        raise HTTPException(409, "Set INSTAGRAM_APP_ID and INSTAGRAM_APP_SECRET (Meta app with Instagram Login) first.")
-    if not s.app_secret_key:
-        raise HTTPException(409, "Set APP_SECRET_KEY first so access tokens can be encrypted at rest.")
+def connect(account_id: int | None = None, db: Session = Depends(get_db)):
+    """Start Business Login for Instagram. `account_id` = reauthorize that account."""
+    cfg = resolve(db)
+    if cfg.secret_error:
+        raise HTTPException(409, cfg.secret_error)
+    if not cfg.credentials_complete:
+        raise HTTPException(409, "Save the Meta App ID and App Secret in Settings → Integrations → Instagram first.")
+    if not cfg.encryption_ready:
+        raise HTTPException(409, "Set APP_SECRET_KEY on the server first so access tokens can be encrypted at rest.")
+    if account_id is not None and db.get(InstagramAccount, account_id) is None:
+        raise HTTPException(404, "Account not found")
     state = secrets.token_urlsafe(24)
-    db.add(OAuthState(state=state))
-    return {"url": ig.authorize_url(state)}
+    db.add(OAuthState(state=state, redirect_uri=cfg.redirect_uri, app_id=cfg.app_id, expected_account_id=account_id))
+    return {"url": ig.authorize_url(state, cfg, cfg.redirect_uri), "redirect_uri": cfg.redirect_uri}
+
+
+SETTINGS_PATH = "/settings/integrations/instagram"
 
 
 @oauth_router.get("/instagram/callback")
 def callback(code: str | None = None, state: str | None = None, error: str | None = None,
              error_description: str | None = None, db: Session = Depends(get_db)):
-    web = get_settings().web_origin.rstrip("/")
+    cfg = resolve(db)
+    web = web_base(cfg)
 
     def back(**q):
-        return RedirectResponse(f"{web}/instagram?{urlencode(q)}")
+        return RedirectResponse(f"{web}{SETTINGS_PATH}?{urlencode(q)}", status_code=303)
+    st = db.get(OAuthState, state or "") if state else None
+    created = (st.created_at.replace(tzinfo=timezone.utc) if st.created_at.tzinfo is None else st.created_at) if st else None
+    if not st or st.used or datetime.now(timezone.utc) - created > timedelta(minutes=15):
+        return back(error="Login session expired or invalid (state check failed). Please start the connection again.")
+    st.used = True  # single use, also when Meta reports an error
     if error:
         return back(error=error_description or error)
-    st = db.get(OAuthState, state or "")
-    created = st.created_at.replace(tzinfo=timezone.utc) if st and st.created_at.tzinfo is None else (st.created_at if st else None)
-    if not st or st.used or datetime.now(timezone.utc) - created > timedelta(minutes=15):
-        return back(error="Login session expired or invalid. Please try connecting again.")
-    st.used = True
     if not code:
-        return back(error="No authorisation code returned")
+        return back(error="Instagram returned no authorisation code.")
+    redirect_uri = st.redirect_uri or cfg.redirect_uri
+    if st.app_id and st.app_id != cfg.app_id:
+        return back(error="The Meta App ID changed while you were signing in. Start the connection again.")
     try:
         with ig.http_client() as c:
-            short = ig.exchange_code(code, c)
-            long = ig.long_lived(short["access_token"], c)
-            me = ig.InstagramClient(long["access_token"], c).me()
+            short = ig.exchange_code(code, c, cfg, redirect_uri)
+            long = ig.long_lived(short["access_token"], c, cfg)
+            me = ig.InstagramClient(long["access_token"], c, base=cfg.graph_base).me()
     except (ig.IGError, KeyError) as e:
         return back(error=str(e))
-    ig_id = str(me.get("user_id") or short["user_id"])
-    acct = db.scalar(select(InstagramAccount).where(InstagramAccount.ig_user_id == ig_id))
+    igsvc.mark_secret_verified(db, cfg)  # Meta accepted this App ID + Secret in a real exchange
+    ig_id = str(me.get("user_id") or "")
+    if not ig_id:
+        return back(error="Meta didn't return the Instagram professional account ID. Is the account a Business or Creator account?")
+    if me.get("id") and short.get("user_id") and str(me["id"]) != str(short["user_id"]):
+        return back(error="The token and the profile Meta returned belong to different users. Nothing was saved; try again.")
     try:
         token_enc = encrypt_token(long["access_token"])
     except TokenCryptoError as e:
         return back(error=str(e))
+    acct = db.scalar(select(InstagramAccount).where(InstagramAccount.ig_user_id == ig_id))
     if acct is None:
         acct = InstagramAccount(ig_user_id=ig_id, access_token_enc=token_enc)
         db.add(acct)
     acct.access_token_enc, acct.token_expires_at = token_enc, long["expires_at"]
     acct.token_refreshed_at = datetime.now(timezone.utc)
-    acct.username, acct.account_type = me.get("username", ""), me.get("account_type", "")
-    acct.followers_count, acct.scopes, acct.active = me.get("followers_count"), short.get("permissions", []), True
-    return back(connected=acct.username or ig_id)
+    igsvc.apply_profile(acct, me)
+    acct.scopes, acct.active, acct.app_id = short.get("permissions", []), True, cfg.app_id
+    acct.reauth_required, acct.last_error = False, ""
+    acct.permission_checks = {}  # re-verified by the next Test connection
+    db.flush()
+    igsvc.ensure_default(db)
+    igsvc.clear_test_for(db, acct.id)
+    q = {"connected": acct.username or ig_id}
+    if st.expected_account_id and st.expected_account_id != acct.id:
+        expected = db.get(InstagramAccount, st.expected_account_id)
+        q["warning"] = (f"You signed in as @{acct.username}, not @{expected.username if expected else '?'}. "
+                        f"@{acct.username} was connected as a separate account; @{expected.username if expected else '?'} is unchanged.")
+    return back(**q)
+
+
+def disconnect_account(db: Session, a: InstagramAccount) -> None:
+    a.active, a.access_token_enc, a.is_default = False, "", False
+    for pj in db.scalars(select(PublishJob).where(PublishJob.account_id == a.id, PublishJob.status.in_(
+            [PublishStatus.scheduled.value, PublishStatus.retry_wait.value]))):
+        pj.status = PublishStatus.cancelled.value
+        pj.history = [*pj.history, {"t": datetime.now(timezone.utc).isoformat(), "event": "cancelled", "detail": "account disconnected"}]
+    db.flush()
+    igsvc.ensure_default(db)
 
 
 @router.delete("/instagram/accounts/{account_id}")
 def disconnect(account_id: int, db: Session = Depends(get_db)):
     a = db.get(InstagramAccount, account_id) or _404()
-    a.active, a.access_token_enc = False, ""
-    for pj in db.scalars(select(PublishJob).where(PublishJob.account_id == a.id, PublishJob.status.in_(
-            [PublishStatus.scheduled.value, PublishStatus.retry_wait.value]))):
-        pj.status = PublishStatus.cancelled.value
-        pj.history = [*pj.history, {"t": datetime.now(timezone.utc).isoformat(), "event": "cancelled", "detail": "account disconnected"}]
+    disconnect_account(db, a)
     return ser_acct(a)
 
 
@@ -102,7 +136,7 @@ def limit(account_id: int, db: Session = Depends(get_db)):
         raise HTTPException(409, "Account disconnected")
     try:
         with ig.http_client() as c:
-            return ig.InstagramClient(decrypt_token(a.access_token_enc), c).publishing_limit(a.ig_user_id)
+            return ig.InstagramClient(decrypt_token(a.access_token_enc), c, base=resolve(db).graph_base).publishing_limit(a.ig_user_id)
     except (ig.IGError, TokenCryptoError) as e:
         raise HTTPException(502, str(e)) from e
 

@@ -21,11 +21,10 @@ export default function InstagramPage() {
       <PageHead title="INSTAGRAM" sub="Official Instagram API with Instagram Login. The studio stores an encrypted access token, never your password." />
       <ErrorBox error={accts.error || jobs.error} />
       {flash && <div className={`alert ${flash.tone}`}>{flash.msg}</div>}
-      <Card title="Accounts" actions={d?.configured ? <ActionButton kind="primary" onClick={async () => { const r = await api("/api/instagram/connect"); window.location.href = r.url; }}>Connect professional account</ActionButton> : null}>
+      <Card title="Accounts" actions={<Link className="btn" href="/settings/integrations/instagram">Manage integration</Link>}>
         {!d?.configured && (
           <div className="alert warn">
-            Not configured. Create a Meta app with the <b>Instagram API with Instagram Login</b> product, then set <span className="mono">INSTAGRAM_APP_ID</span>, <span className="mono">INSTAGRAM_APP_SECRET</span> and <span className="mono">APP_SECRET_KEY</span> on the API server.
-            Add this OAuth redirect URI in the Meta app: <span className="mono">{d?.redirect_uri}</span>. Scopes requested: <span className="mono">{d?.scopes?.join(", ")}</span>.
+            Instagram isn't set up yet. <Link href="/settings/integrations/instagram"><b>Open Settings → Integrations → Instagram</b></Link> for a step-by-step setup: Meta app credentials, redirect URI and account connection. You don't need to edit anything on the server.
           </div>
         )}
         {!d?.accounts?.length ? <Empty>No accounts connected.</Empty> : (

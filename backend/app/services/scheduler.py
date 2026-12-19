@@ -31,16 +31,17 @@ def policy(db: Session) -> PublishingPolicy:
     return p
 
 
-def schedule_reel(db: Session, reel: Reel, account_id: int, local_dt: datetime, tz: str | None = None,
+def schedule_reel(db: Session, reel: Reel, account_id: int | None, local_dt: datetime, tz: str | None = None,
                   now: datetime | None = None, allow_now: bool = False) -> PublishJob:
     """local_dt is a naive wall-clock time in `tz` (default policy timezone, Asia/Kolkata)."""
     pol = policy(db)
     zone = ZoneInfo(tz or pol.timezone)
     now = now or datetime.now(timezone.utc)
     appr = require_approval(db, reel)
-    acct = db.get(InstagramAccount, account_id)
+    account_id = account_id or _default_account_id(db)
+    acct = db.get(InstagramAccount, account_id) if account_id else None
     if acct is None or not acct.active:
-        raise ScheduleError("Choose a connected Instagram account.")
+        raise ScheduleError("Choose a connected Instagram account (or set a default in Settings → Integrations → Instagram).")
     when = (local_dt if local_dt.tzinfo else local_dt.replace(tzinfo=zone)).astimezone(timezone.utc)
     if not allow_now and when < now + timedelta(minutes=2):
         raise ScheduleError("Pick a time at least 2 minutes in the future (or use Publish now).")
@@ -134,6 +135,13 @@ def upcoming_slots(db: Session, days: int = 7, now: datetime | None = None) -> l
     return sorted(out, key=lambda x: x["local"])
 
 
+def _default_account_id(db: Session) -> int | None:
+    from .ig_integration import default_account
+
+    a = default_account(db)
+    return a.id if a else None
+
+
 def fill_slots(now: datetime | None = None) -> list[int]:
     """Opt-in: place approved, unscheduled reels into upcoming weekly slots. Never approves anything itself."""
     made = []
@@ -142,10 +150,11 @@ def fill_slots(now: datetime | None = None) -> list[int]:
             return []
         for item in upcoming_slots(s, now=now):
             slot, local = item["slot"], item["local"]
-            if not slot.account_id:
+            account_id = slot.account_id or _default_account_id(s)
+            if not account_id:
                 continue
             at_utc = local.astimezone(timezone.utc)
-            clash = s.scalar(select(PublishJob).where(PublishJob.account_id == slot.account_id,
+            clash = s.scalar(select(PublishJob).where(PublishJob.account_id == account_id,
                                                       PublishJob.scheduled_at.between(at_utc - timedelta(minutes=30), at_utc + timedelta(minutes=30)),
                                                       PublishJob.status != PublishStatus.cancelled.value))
             if clash:
@@ -157,7 +166,7 @@ def fill_slots(now: datetime | None = None) -> list[int]:
             if reel is None:
                 continue
             try:
-                pj = schedule_reel(s, reel, slot.account_id, local.replace(tzinfo=None), str(local.tzinfo), now=now)
+                pj = schedule_reel(s, reel, account_id, local.replace(tzinfo=None), str(local.tzinfo), now=now)
                 pj.history = [*pj.history, {"t": (now or datetime.now(timezone.utc)).isoformat(), "event": "auto_slot", "detail": f"slot {slot.id}"}]
                 made.append(pj.id)
             except Exception:  # noqa: BLE001 — a full day or other rule simply skips this slot
@@ -172,12 +181,20 @@ def refresh_tokens(now: datetime | None = None) -> int:
     now = now or datetime.now(timezone.utc)
     n = 0
     with session_scope() as s:
-        for acct in s.scalars(select(InstagramAccount).where(InstagramAccount.active.is_(True))).all():
+        for acct in s.scalars(select(InstagramAccount).where(InstagramAccount.active.is_(True),
+                                                             InstagramAccount.reauth_required.is_(False))).all():
             exp = _utc(acct.token_expires_at) if acct.token_expires_at else None
+            if exp and exp <= now:
+                continue  # expired tokens can't be refreshed: Settings shows "Token expired"
             last = _utc(acct.token_refreshed_at) if acct.token_refreshed_at else _utc(acct.connected_at)
             if exp and exp - now < timedelta(days=10) and now - last > timedelta(days=1):
-                with ig.http_client() as c:
-                    fresh = ig.refresh_long_lived(decrypt_token(acct.access_token_enc), c)
+                try:
+                    with ig.http_client() as c:
+                        fresh = ig.refresh_long_lived(decrypt_token(acct.access_token_enc), c)
+                except ig.IGError as e:
+                    if ig.is_token_error(e):
+                        acct.reauth_required, acct.last_error = True, str(e)[:500]
+                    continue
                 acct.access_token_enc = encrypt_token(fresh["access_token"])
                 acct.token_expires_at, acct.token_refreshed_at = fresh["expires_at"], now
                 n += 1

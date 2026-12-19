@@ -13,6 +13,7 @@ from ..models import InstagramAccount, PublishingPolicy, PublishJob, PublishStat
 from ..security import decrypt_token, encrypt_token
 from . import instagram as ig
 from .approvals import ApprovalRequired, require_approval
+from .ig_integration import record_api_error
 
 BACKOFF_MIN = [2, 10, 30, 60]
 
@@ -36,7 +37,7 @@ def ensure_fresh_token(acct: InstagramAccount, client) -> str:
         acct.token_expires_at, acct.token_refreshed_at = fresh["expires_at"], now
         token = fresh["access_token"]
     if exp and exp < now:
-        raise PublishBlocked("Instagram token expired. Reconnect the account.")
+        raise PublishBlocked("Instagram token expired. Reauthorize the account in Settings → Integrations → Instagram.")
     return token
 
 
@@ -64,6 +65,8 @@ def _publish(job_id, publish_job_id, s_cfg, client) -> None:
                 raise PublishBlocked("The approval this post was scheduled with is no longer current.")
             if not acct or not acct.active:
                 raise PublishBlocked("Instagram account is disconnected.")
+            if acct.reauth_required:
+                raise PublishBlocked(f"Meta no longer accepts the token for @{acct.username}. Reauthorize it in Settings → Integrations → Instagram.")
             since = datetime.now(timezone.utc) - timedelta(hours=24)
             done_24h = s.scalar(select(func.count(PublishJob.id)).where(
                 PublishJob.account_id == acct.id, PublishJob.status == PublishStatus.published.value, PublishJob.published_at >= since))
@@ -93,6 +96,7 @@ def _publish(job_id, publish_job_id, s_cfg, client) -> None:
             except ig.IGError as e:  # published fine; permalink can be fetched later
                 _hist(pj, "permalink_pending", str(e))
             pj.status, pj.published_at, pj.last_error = PublishStatus.published.value, datetime.now(timezone.utc), ""
+            acct.last_error, acct.last_sync_at = "", datetime.now(timezone.utc)
             reel.status = ReelStatus.published.value
             job_log(job_id, f"published {pj.media_id} {pj.permalink}")
         except (ApprovalRequired, PublishBlocked, storage.StorageError) as e:
@@ -100,6 +104,8 @@ def _publish(job_id, publish_job_id, s_cfg, client) -> None:
             _hist(pj, "blocked", str(e))
         except ig.IGError as e:
             pj.last_error = str(e)
+            if acct is not None and (ig.is_token_error(e) or ig.is_permission_error(e)):
+                record_api_error(acct, e)  # surfaces as "Reauthorization required" in Settings
             if e.retryable and pj.attempts < s_cfg.publish_max_attempts:
                 wait = BACKOFF_MIN[min(pj.attempts - 1, len(BACKOFF_MIN) - 1)] * (30 if e.subcode in ig.RATE_LIMIT_SUBCODES else 1)
                 pj.status, pj.next_attempt_at = PublishStatus.retry_wait.value, datetime.now(timezone.utc) + timedelta(minutes=wait)

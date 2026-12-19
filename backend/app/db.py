@@ -45,9 +45,18 @@ def engine():
     return _engine
 
 
+_schema_ready = False
+
+
 def create_all():
-    from . import models  # noqa: F401  (register tables)
+    """Create missing tables, then apply versioned column migrations. Safe to call repeatedly."""
+    global _schema_ready
+    if _schema_ready:
+        return
+    from . import migrations, models  # noqa: F401  (register tables)
     Base.metadata.create_all(engine())
+    migrations.run(engine())
+    _schema_ready = True
 
 
 @contextmanager

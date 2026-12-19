@@ -18,8 +18,18 @@ CONFIRM_TEXT = "I approve automatic publishing"
 
 
 @router.get("/system/providers")
-def providers():
-    return provider_status()
+def providers(db: Session = Depends(get_db)):
+    from ..services.ig_integration import overall_status
+    from ..services.ig_config import resolve
+
+    out = provider_status()
+    cfg = resolve(db)
+    st = overall_status(db, cfg)
+    out["instagram"] = {"configured": cfg.ready, "source": cfg.source, "status": st["status"], "label": st["label"],
+                        "api_version": cfg.api_version, "redirect_uri": cfg.redirect_uri, "scopes": cfg.scopes}
+    out["warnings"] = [w for w in out["warnings"] if not w.startswith("APP_SECRET_KEY")] + (
+        [] if cfg.encryption_ready else ["APP_SECRET_KEY is empty: Instagram tokens and the Meta app secret cannot be stored."])
+    return out
 
 
 class PolicyIn(BaseModel):
