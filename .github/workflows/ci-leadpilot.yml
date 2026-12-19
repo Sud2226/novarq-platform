@@ -1,0 +1,47 @@
+name: LeadPilot AI
+on:
+  push:
+    branches: [main]
+    paths: ["apps/leadpilot-ai/**", ".github/workflows/ci-leadpilot.yml"]
+  pull_request:
+    paths: ["apps/leadpilot-ai/**", ".github/workflows/ci-leadpilot.yml"]
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_PASSWORD: postgres }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    defaults: { run: { working-directory: apps/leadpilot-ai/backend } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13", cache: pip, cache-dependency-path: apps/leadpilot-ai/backend/requirements*.txt }
+      - name: Non-superuser app role, as in production, so row-level security applies
+        run: |
+          PGPASSWORD=postgres psql -h localhost -U postgres \
+            -c "CREATE ROLE leadpilot LOGIN PASSWORD 'leadpilot' NOSUPERUSER NOBYPASSRLS;" \
+            -c "CREATE DATABASE leadpilot_test OWNER leadpilot;"
+      - run: pip install -r requirements-dev.txt
+      - run: pytest -q
+
+  web:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: apps/leadpilot-ai/web } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: apps/leadpilot-ai/web/package-lock.json }
+      - run: npm ci && npm run typecheck && npm run build
+
+  mobile:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: apps/leadpilot-ai/mobile } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: apps/leadpilot-ai/mobile/package-lock.json }
+      - run: npm ci && npx tsc --noEmit

@@ -1,0 +1,40 @@
+name: NOVARQ AI Workforce
+on:
+  push:
+    branches: [main]
+    paths: ["apps/novarq-ai-workforce/**", ".github/workflows/ci-workforce.yml"]
+  pull_request:
+    paths: ["apps/novarq-ai-workforce/**", ".github/workflows/ci-workforce.yml"]
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: workforce, POSTGRES_PASSWORD: workforce, POSTGRES_DB: workforce_test }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U workforce" --health-interval 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+    defaults: { run: { working-directory: apps/novarq-ai-workforce/backend } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: apps/novarq-ai-workforce/backend/requirements.txt }
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng
+      - run: pip install -r requirements.txt && playwright install --with-deps chromium
+      - run: pytest -q
+        env:
+          TEST_DATABASE_URL: postgresql+psycopg://workforce:workforce@localhost:5432/workforce_test
+          REDIS_URL: redis://localhost:6379/0
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: apps/novarq-ai-workforce/frontend } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: apps/novarq-ai-workforce/frontend/package-lock.json }
+      - run: npm ci && npx tsc --noEmit && npm run build
