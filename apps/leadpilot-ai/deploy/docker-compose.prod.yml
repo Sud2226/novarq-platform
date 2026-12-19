@@ -1,0 +1,107 @@
+# Production-style stack for a single server (AWS Lightsail / EC2, Azure VM, any Linux box).
+# Only Caddy is exposed to the internet (ports 80/443). It gets a free HTTPS certificate
+# automatically and routes /api/* to the backend and everything else to the web app.
+#
+# Normally started by deploy/setup.sh, which writes deploy/.env for you.
+#   docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env up -d --build
+name: leadpilot
+
+x-api-env: &api-env
+  ENVIRONMENT: production
+  DATABASE_URL: postgresql+psycopg://${APP_DB_USER:-leadpilot}:${APP_DB_PASSWORD:?set in deploy/.env}@db:5432/${APP_DB_NAME:-leadpilot}
+  REDIS_URL: redis://redis:6379/0
+  JWT_SECRET: ${JWT_SECRET:?set in deploy/.env}
+  AI_PROVIDER: ${AI_PROVIDER:-auto}
+  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+  AI_MODEL: ${AI_MODEL:-claude-opus-5-5}
+  AI_EFFORT: ${AI_EFFORT:-medium}
+  CORS_ORIGINS: https://${DOMAIN:?set in deploy/.env}${EXTRA_CORS_ORIGINS:+,}${EXTRA_CORS_ORIGINS:-}
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in deploy/.env}
+      APP_DB_USER: ${APP_DB_USER:-leadpilot}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD}
+      APP_DB_NAME: ${APP_DB_NAME:-leadpilot}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ../infra/postgres:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ${APP_DB_NAME:-leadpilot}"]
+      interval: 5s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    logging: *logging
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 30
+
+  api:
+    build: ../backend
+    restart: unless-stopped
+    logging: *logging
+    environment: *api-env
+    command: >
+      sh -c "alembic upgrade head &&
+             if [ \"${SEED_DEMO:-true}\" = \"true\" ]; then python -m app.seed; fi &&
+             uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 2
+             --proxy-headers --forwarded-allow-ips='*'"
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 10s
+      retries: 30
+
+  worker:
+    build: ../backend
+    restart: unless-stopped
+    logging: *logging
+    environment: *api-env
+    command: celery -A app.worker worker --beat --loglevel=info --concurrency=1
+    depends_on:
+      api: { condition: service_healthy }
+
+  web:
+    build:
+      context: ../web
+      args:
+        NEXT_PUBLIC_API_URL: https://${DOMAIN}
+    restart: unless-stopped
+    logging: *logging
+    depends_on:
+      api: { condition: service_healthy }
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      DOMAIN: ${DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [api, web]
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

@@ -1,0 +1,71 @@
+name: leadpilot
+
+x-api-env: &api-env
+  ENVIRONMENT: development
+  DATABASE_URL: postgresql+psycopg://${APP_DB_USER:-leadpilot}:${APP_DB_PASSWORD:-leadpilot-change-me}@db:5432/${APP_DB_NAME:-leadpilot}
+  REDIS_URL: redis://redis:6379/0
+  JWT_SECRET: ${JWT_SECRET:-dev-only-secret-change-me-please-0123456789}
+  AI_PROVIDER: ${AI_PROVIDER:-auto}
+  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+  AI_MODEL: ${AI_MODEL:-claude-opus-5-5}
+  AI_EFFORT: ${AI_EFFORT:-medium}
+  CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://localhost:8081,http://localhost:19006}
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres-change-me}
+      APP_DB_USER: ${APP_DB_USER:-leadpilot}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-leadpilot-change-me}
+      APP_DB_NAME: ${APP_DB_NAME:-leadpilot}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/postgres:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ${APP_DB_NAME:-leadpilot}"]
+      interval: 3s
+      retries: 20
+    ports: ["5432:5432"]
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      retries: 20
+
+  api:
+    build: ./backend
+    environment: *api-env
+    command: >
+      sh -c "alembic upgrade head &&
+             if [ \"${SEED_DEMO:-true}\" = \"true\" ]; then python -m app.seed; fi &&
+             uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers"
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    ports: ["8000:8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 5s
+      retries: 20
+
+  worker:
+    build: ./backend
+    environment: *api-env
+    command: celery -A app.worker worker --beat --loglevel=info --concurrency=2
+    depends_on:
+      api: { condition: service_healthy }
+
+  web:
+    build:
+      context: ./web
+      args:
+        NEXT_PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost:8000}
+    depends_on:
+      api: { condition: service_healthy }
+    ports: ["3000:3000"]
+
+volumes:
+  pgdata:

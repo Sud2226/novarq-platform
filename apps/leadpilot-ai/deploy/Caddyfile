@@ -1,0 +1,20 @@
+# Caddy gets and renews a free Let's Encrypt HTTPS certificate for {$DOMAIN} by itself.
+# With no domain of your own, setup.sh uses <your-ip>.sslip.io, which points at your server.
+{$DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	handle /api/* {
+		reverse_proxy api:8000
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
+}
