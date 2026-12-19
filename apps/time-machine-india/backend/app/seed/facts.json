@@ -1,0 +1,305 @@
+{
+  "_readme": "Seed research database. status=verified facts were checked against the listed sources on 2026-12-19 and are the ONLY facts the script writer may use. status=candidate items are leads with no source yet: they appear in the Timeline Explorer but are blocked from scripts until an editor adds sources and verifies them. 'narration' and 'headline' must stay within what 'claim' says; 'memory_line' is editorial colour and must not contain factual claims beyond the sources.",
+  "facts": [
+    {
+      "id": "nokia-3310-2000",
+      "year": 2000, "category": "technology", "scope": "global",
+      "title": "Nokia 3310 announced",
+      "headline": "NOKIA 3310",
+      "claim": "Nokia announced the 3310 on 1 September 2000; it went on sale in the fourth quarter of 2000 and sold about 126 million units.",
+      "narration": "September 2000. Nokia unveils the 3310. About 126 million would be sold.",
+      "memory_line": "Built like a brick. Treated like a best friend.",
+      "motif": "keypad_phone", "motif_params": {"screen": "MENU", "body": "#2f4f7f"},
+      "tags": ["nokia", "keypad", "phones"],
+      "sources": [
+        {"url": "https://en.wikipedia.org/wiki/Nokia_3310", "title": "Nokia 3310", "publisher": "Wikipedia", "accessed": "2026-12-19"},
+        {"url": "https://www.techradar.com/news/the-nokia-3310-just-turned-20-years-old-heres-what-made-it-special", "title": "The Nokia 3310 just turned 20 years old", "publisher": "TechRadar", "accessed": "2026-12-19"}
+      ],
+      "status": "verified",
+      "verification_note": "Global product. Sources do not establish India-specific sales; do not claim it."
+    },
+    {
+      "id": "incoming-calls-free-2003",
+      "year": 2003, "category": "technology", "scope": "national",
+      "title": "Incoming mobile calls become free in India",
+      "headline": "INCOMING: FREE",
+      "claim": "Under TRAI's Calling Party Pays regime, implemented for mobile services in May 2003, incoming calls on Indian mobile phones became free; operators then reported a sharp upsurge in subscriber additions.",
+      "narration": "May 2003. Incoming calls on Indian mobiles become free, and new connections surge.",
+      "memory_line": "Suddenly, receiving a call didn't cost you anything.",
+      "motif": "phone_screen", "motif_params": {"screen": "INCOMING CALL", "sub": "FREE"},
+      "tags": ["trai", "telecom", "calling-party-pays"],
+      "sources": [
+        {"url": "https://tele.net.in/?p=123271", "title": "Calling party pays implemented May 2003", "publisher": "tele.net", "accessed": "2026-12-19"},
+        {"url": "https://www.business-standard.com/article/economy-policy/telecom-enters-new-tariff-regime-today-103050101098_1.html", "title": "Telecom enters new tariff regime today", "publisher": "Business Standard", "accessed": "2026-12-19"},
+        {"url": "https://domain-b.com/industry/telecom/20030924_upsurge.html", "title": "Sharp upsurge in mobile usage due to free incoming regime", "publisher": "domain-b", "accessed": "2026-12-19"}
+      ],
+      "status": "verified",
+      "verification_note": "Exact effective day varied by operator (mobile-to-mobile first, Jan-Mar 2003); use 'May 2003' for the full regime."
+    },
+    {
+      "id": "nokia-1100-2003",
+      "year": 2003, "category": "technology", "scope": "international_in_india",
+      "title": "Nokia 1100 launches",
+      "headline": "NOKIA 1100",
+      "claim": "Nokia announced the 1100 on 27 August 2003. It sold more than 250 million units, the best-selling mobile phone ever; Guinness World Records notes it caught the communications revolution across the developing world, particularly in India. Holding the 'C' key switched on its torch.",
+      "narration": "August 2003. The Nokia 1100 arrives, and becomes the best-selling phone of all time.",
+      "memory_line": "Hold the C key. Instant torch.",
+      "motif": "keypad_phone", "motif_params": {"screen": "1100", "body": "#3d3f45", "torch": true},
+      "tags": ["nokia", "keypad", "phones", "india"],
+      "sources": [
+        {"url": "https://en.wikipedia.org/wiki/Nokia_1100", "title": "Nokia 1100", "publisher": "Wikipedia", "accessed": "2026-12-19"},
+        {"url": "https://www.guinnessworldrecords.com/world-records/106742-biggest-selling-mobile-phone", "title": "Biggest-selling mobile phone", "publisher": "Guinness World Records", "accessed": "2026-12-19"},
+        {"url": "https://mobilephonemuseum.com/phone-detail/1100", "title": "Nokia 1100", "publisher": "Mobile Phone Museum", "accessed": "2026-12-19"}
+      ],
+      "status": "verified",
+      "verification_note": ""
+    },
+    {
+      "id": "nokia-snake",
+      "year": 1998, "year_end": 2009, "category": "games", "scope": "global",
+      "title": "Snake on Nokia phones",
+      "headline": "SNAKE",
+      "claim": "Snake first appeared on Nokia phones with the Nokia 6110 (announced December 1997, on sale 1998). By 2009 Nokia said some 350 million phones had Snake embedded.",
+      "narration": "And on that tiny screen: Snake. By 2009, around 350 million Nokia phones carried it.",
+      "memory_line": "One more try. Just one more.",
+      "motif": "snake_game", "motif_params": {},
+      "tags": ["nokia", "mobile-games"],
+      "sources": [
+        {"url": "https://www.hmd.com/en_int/blog/snake-game-revisited-surprising-facts-and-fascinating-trivia", "title": "Snake Game Revisited", "publisher": "HMD", "accessed": "2026-12-19"},
+        {"url": "https://blogs.windows.com/devices/2009/01/20/history-of-nokia-part-2-snake/", "title": "History of Nokia part 2: Snake", "publisher": "Nokia Conversations (Windows Blogs archive)", "accessed": "2026-12-19"},
+        {"url": "https://en.wikipedia.org/wiki/Snake_(1998_video_game)", "title": "Snake (1998 video game)", "publisher": "Wikipedia", "accessed": "2026-12-19"}
+      ],
+      "status": "verified",
+      "verification_note": "Sources differ on 1997 vs 1998 (announcement vs retail). Do not state a single launch day."
+    },
+    {
+      "id": "missed-calls-india",
+      "year": 2000, "year_end": 2009, "category": "social", "scope": "national",
+      "title": "The missed-call code",
+      "headline": "ONE MISSED CALL",
+      "claim": "In the 2000s, before cheap smartphones and data, Indians used missed calls (ringing and hanging up before being charged) as a free signalling code; the practice grew more popular than texting.",
+      "narration": "No balance? Give a missed call. Ring once, hang up. Everyone knew the code.",
+      "memory_line": "One ring meant: I'm downstairs, come out.",
+      "motif": "missed_call", "motif_params": {},
+      "tags": ["missed-call", "prepaid", "sms"],
+      "sources": [
+        {"url": "https://restofworld.org/2021/the-rise-and-fall-of-missed-calls-in-india/", "title": "The rise and fall of missed calls in India", "publisher": "Rest of World", "accessed": "2026-12-19"},
+        {"url": "https://en.wikipedia.org/wiki/Missed_call", "title": "Missed call", "publisher": "Wikipedia", "accessed": "2026-12-19"}
+      ],
+      "status": "verified",
+      "verification_note": "Rest of World quotes a user arranging pick-ups by missed call, which supports the memory line."
+    },
+    {
+      "id": "india-mobile-growth-2006-2011",
+      "year": 2006, "year_end": 2011, "category": "technology", "scope": "national",
+      "title": "Mobile connections explode",
+      "headline": "166M TO 894M",
+      "claim": "India's mobile subscriptions rose from 166 million in 2006 to nearly 894 million in 2011, according to World Bank data cited by Rest of World.",
+      "narration": "Between 2006 and 2011, India's mobile connections jumped from 166 million to nearly 894 million.",
+      "memory_line": "Everyone you knew got a number.",
+      "motif": "big_number", "motif_params": {"from": "166M", "to": "894M"},
+      "tags": ["telecom", "growth"],
+      "sources": [
+        {"url": "https://restofworld.org/2021/the-rise-and-fall-of-missed-calls-in-india/", "title": "The rise and fall of missed calls in India", "publisher": "Rest of World (citing World Bank)", "accessed": "2026-12-19"}
+      ],
+      "status": "verified",
+      "verification_note": "Secondary source citing World Bank; add the World Bank series URL when available."
+    },
+    {
+      "id": "orkut-2004-2014",
+      "year": 2004, "year_end": 2014, "category": "technology", "scope": "international_in_india",
+      "title": "Orkut era",
+      "headline": "ORKUT",
+      "claim": "Google's Orkut launched in January 2004 and became hugely popular in India and Brazil (India was about 20% of its users by 2014). Google shut it down on 30 September 2014.",
+      "narration": "2004. Orkut arrives. Scraps, testimonials, communities. It ran until September 2014.",
+      "memory_line": "Scrapbook full. Testimonial pending.",
+      "motif": "crt_monitor", "motif_params": {"window": "SCRAPBOOK", "lines": 4},
+      "tags": ["social-network", "google", "internet"],
+      "sources": [
+        {"url": "https://en.wikipedia.org/wiki/Orkut", "title": "Orkut", "publisher": "Wikipedia", "accessed": "2026-12-19"},
+        {"url": "https://techcrunch.com/?p=1023646", "title": "Google Will Shut Down Its Orkut Social Network In September", "publisher": "TechCrunch", "accessed": "2026-12-19"},
+        {"url": "https://www.exchange4media.com/digital-news/vividgoodbye-orkutthanks-for-everything-56536.html", "title": "Goodbye Orkut, thanks for everything", "publisher": "exchange4media", "accessed": "2026-12-19"}
+      ],
+      "status": "verified",
+      "verification_note": ""
+    },
+    {
+      "id": "hungama-doraemon-2005",
+      "year": 2005, "category": "television", "scope": "national",
+      "title": "Doraemon arrives on Hungama TV",
+      "headline": "HUNGAMA TV",
+      "claim": "Hungama TV launched in September 2004 as India's first domestic kids' channel, and introduced the Doraemon anime to Indian television in 2005.",
+      "narration": "2005. Doraemon reaches Indian TV through Hungama, India's first homegrown kids' channel.",
+      "memory_line": "Homework could wait till the break.",
+      "motif": "tv_set", "motif_params": {"screen": "bars"},
+      "tags": ["cartoons", "kids-tv"],
+      "sources": [
+        {"url": "https://en.wikipedia.org/wiki/List_of_non-Japanese_Doraemon_versions", "title": "List of non-Japanese Doraemon versions", "publisher": "Wikipedia", "accessed": "2026-12-19"},
+        {"url": "https://en.wikipedia.org/wiki/Hungama_TV", "title": "Hungama TV", "publisher": "Wikipedia", "accessed": "2026-12-19"}
+      ],
+      "status": "verified",
+      "verification_note": "Premiere month differs between sources (Feb vs May 2005): use the year only. Never draw the character."
+    },
+    {
+      "id": "sarabhai-2004",
+      "year": 2004, "year_end": 2006, "category": "television", "scope": "national",
+      "title": "Sarabhai vs Sarabhai on STAR One",
+      "headline": "STAR ONE, 2004",
+      "claim": "Sarabhai vs Sarabhai aired on STAR One from November 2004 to April 2006; the sitcom centres on an upper-class family in South Mumbai.",
+      "narration": "November 2004. Sarabhai vs Sarabhai premieres on STAR One, a South Mumbai family sitcom.",
+      "memory_line": "Reruns, quotes, and arguments about who was funniest.",
+      "motif": "tv_set", "motif_params": {"screen": "glow"},
+      "tags": ["sitcom", "mumbai-setting"],
+      "sources": [
+        {"url": "https://en.wikipedia.org/wiki/Sarabhai_vs_Sarabhai", "title": "Sarabhai vs Sarabhai", "publisher": "Wikipedia", "accessed": "2026-12-19"},
+        {"url": "https://www.theweek.in/news/entertainment/sarabhai-vs-sarabhai-resurrecting-beloved-tv-comedy-for-the-digital-age.html", "title": "Sarabhai vs Sarabhai: Resurrecting a beloved TV comedy", "publisher": "The Week", "accessed": "2026-12-19"}
+      ],
+      "status": "verified",
+      "verification_note": "Do not reproduce the theme song or depict the cast."
+    },
+    {
+      "id": "tmkoc-2008",
+      "year": 2008, "category": "television", "scope": "national",
+      "title": "Taarak Mehta Ka Ooltah Chashmah premieres",
+      "headline": "28 JULY 2008",
+      "claim": "Taarak Mehta Ka Ooltah Chashmah premiered on SAB TV on 28 July 2008.",
+      "narration": "28 July 2008. Taarak Mehta Ka Ooltah Chashmah premieres on SAB TV.",
+      "memory_line": "Dinner time had a soundtrack.",
+      "motif": "tv_set", "motif_params": {"screen": "glow"},
+      "tags": ["sitcom"],
+      "sources": [
+        {"url": "https://www.dnaindia.com/television/report-taarak-mehta-ka-ooltah-chashmah-cast-expresses-joy-on-show-completing-3000-episodes-2845322", "title": "TMKOC completes 3000 episodes", "publisher": "DNA India", "accessed": "2026-12-19"},
+        {"url": "https://www.tribuneindia.com/news/entertainment/taarak-mehta-ka-ooltah-chashmah-celebrates-15-years-on-sony-sab-530052", "title": "TMKOC celebrates 15 years on Sony Sab", "publisher": "The Tribune", "accessed": "2026-12-19"}
+      ],
+      "status": "verified",
+      "verification_note": "Do not reproduce the theme song or depict the cast."
+    },
+    {
+      "id": "iphone-3g-india-2008",
+      "year": 2008, "category": "technology", "scope": "national",
+      "title": "iPhone 3G launches in India",
+      "headline": "RS 31,000",
+      "claim": "The iPhone 3G launched officially in India on 22 August 2008 through Airtel and Vodafone, priced at Rs 31,000 (8 GB) and Rs 36,100 (16 GB).",
+      "narration": "22 August 2008. The iPhone 3G launches in India, at 31,000 rupees for 8 GB.",
+      "memory_line": "Everyone wanted to touch it. Few could afford it.",
+      "motif": "smartphone", "motif_params": {"label": "3G"},
+      "tags": ["smartphone", "apple", "airtel", "vodafone"],
+      "sources": [
+        {"url": "https://www.business-standard.com/article/technology/grey-market-finds-no-takers-for-2g-iphone-108082601035_1.html", "title": "Grey market finds no takers for 2G iPhone", "publisher": "Business Standard", "accessed": "2026-12-19"},
+        {"url": "https://www.macworld.com/article/135099/2008/08/vodafone.html", "title": "Vodafone to offer pricey iPhone 3G in India", "publisher": "Macworld", "accessed": "2026-12-19"}
+      ],
+      "status": "verified",
+      "verification_note": "Historical price verified from two contemporaneous sources. Memory line is editorial."
+    },
+    {
+      "id": "bandra-worli-sea-link-2009",
+      "year": 2009, "year_end": 2010, "category": "mumbai", "scope": "mumbai",
+      "title": "Bandra-Worli Sea Link opens",
+      "headline": "SEA LINK, 2009",
+      "claim": "The Bandra-Worli Sea Link opened its first four of eight lanes to the public on 30 June 2009; all eight lanes became operational on 24 March 2010.",
+      "narration": "30 June 2009. The Bandra-Worli Sea Link opens to traffic.",
+      "memory_line": "The first drive across felt like a different city.",
+      "motif": "sea_link", "motif_params": {},
+      "tags": ["infrastructure", "bandra", "worli"],
+      "sources": [
+        {"url": "https://en.wikipedia.org/wiki/Bandra%E2%80%93Worli_Sea_Link", "title": "Bandra-Worli Sea Link", "publisher": "Wikipedia", "accessed": "2026-12-19"},
+        {"url": "https://www.businesstraveller.com/news/2009/07/02/new-sea-link-eases-mumbai-traffic/", "title": "New sea link eases Mumbai traffic", "publisher": "Business Traveller", "accessed": "2026-12-19"}
+      ],
+      "status": "verified",
+      "verification_note": "One source gives 20 June 2009; Wikipedia and Business Traveller give 30 June. Use 30 June."
+    },
+    {
+      "id": "mumbai-metro-line1-2014",
+      "year": 2014, "category": "mumbai", "scope": "mumbai",
+      "title": "Mumbai's first metro line",
+      "headline": "METRO, 2014",
+      "claim": "Mumbai Metro Line 1 (Versova-Andheri-Ghatkopar) began services on 8 June 2014, the city's first metro line.",
+      "narration": "8 June 2014. Mumbai's first metro line opens, Versova to Ghatkopar.",
+      "memory_line": "Andheri to Ghatkopar without the traffic. Unreal.",
+      "motif": "local_train", "motif_params": {"variant": "metro"},
+      "tags": ["metro", "transport", "andheri"],
+      "sources": [
+        {"url": "https://www.railwaygazette.com/mumbai-metro-opens/39595.article", "title": "Mumbai metro opens", "publisher": "Railway Gazette", "accessed": "2026-12-19"},
+        {"url": "https://theprint.in/india/mumbais-first-metro-completes-10-years/2122794", "title": "Mumbai's first Metro completes 10 years", "publisher": "ThePrint (PTI)", "accessed": "2026-12-19"}
+      ],
+      "status": "verified",
+      "verification_note": ""
+    },
+    {
+      "id": "jio-launch-2016",
+      "year": 2016, "category": "technology", "scope": "national",
+      "title": "Jio launches",
+      "headline": "5 SEPT 2016",
+      "claim": "Reliance Jio began commercial 4G services on 5 September 2016, with free domestic voice calls and a welcome offer of free services until 31 December 2016.",
+      "narration": "5 September 2016. Jio launches, with free calls and free data until the year ends.",
+      "memory_line": "The day data stopped feeling expensive.",
+      "motif": "smartphone", "motif_params": {"label": "4G"},
+      "tags": ["telecom", "4g", "data"],
+      "sources": [
+        {"url": "https://www.ril.com/sites/default/files/2023-01/Media-Release-JIO-02092016.pdf", "title": "Jio announces commencement of services from 5th September", "publisher": "Reliance Industries", "accessed": "2026-12-19"},
+        {"url": "https://www.mobileworldlive.com/asia/asia-news/indias-reliance-jio-launches-4g-nationwide-today/", "title": "India's Reliance Jio launches 4G nationwide today", "publisher": "Mobile World Live", "accessed": "2026-12-19"}
+      ],
+      "status": "verified",
+      "verification_note": "Memory line is editorial."
+    },
+    {
+      "id": "gta-vice-city-2002",
+      "year": 2002, "year_end": 2003, "category": "games", "scope": "global",
+      "title": "GTA: Vice City released",
+      "headline": "VICE CITY",
+      "claim": "Grand Theft Auto: Vice City was released for PlayStation 2 in October 2002 and for Windows PCs in May 2003.",
+      "narration": "October 2002, PlayStation 2. May 2003, PC. Vice City arrives.",
+      "memory_line": "Who had the cheat codes written on the last page of a notebook?",
+      "motif": "crt_monitor", "motif_params": {"window": "GAME.EXE", "lines": 0, "game": true},
+      "tags": ["pc-games", "rockstar"],
+      "sources": [
+        {"url": "https://en.wikipedia.org/wiki/Grand_Theft_Auto:_Vice_City", "title": "Grand Theft Auto: Vice City", "publisher": "Wikipedia", "accessed": "2026-12-19"},
+        {"url": "https://www.gamesradar.com/the-complete-history-of-grand-theft-auto/5", "title": "The complete history of Grand Theft Auto", "publisher": "GamesRadar", "accessed": "2026-12-19"}
+      ],
+      "status": "verified",
+      "verification_note": "India popularity not yet sourced; avoid claims about Indian cyber cafes. No game footage, logos or characters."
+    },
+    {
+      "id": "nfs-most-wanted-2005",
+      "year": 2005, "category": "games", "scope": "global",
+      "title": "NFS: Most Wanted released",
+      "headline": "MOST WANTED",
+      "claim": "Need for Speed: Most Wanted, the ninth game in the series, was released on 15 November 2005.",
+      "narration": "15 November 2005. Need for Speed: Most Wanted is released.",
+      "memory_line": "Blacklist, number one. Somehow, always after dinner.",
+      "motif": "crt_monitor", "motif_params": {"window": "RACE.EXE", "lines": 0, "game": true},
+      "tags": ["pc-games", "racing"],
+      "sources": [
+        {"url": "https://www.gamepressure.com/games/22-8", "title": "Need for Speed: Most Wanted (2005)", "publisher": "Gamepressure", "accessed": "2026-12-19"},
+        {"url": "https://umsi580.lsait.lsa.umich.edu/s/thanks-for-playing-video-game-nostalgia/item/5344", "title": "Need for Speed Most Wanted", "publisher": "University of Michigan (Thanks for Playing exhibit)", "accessed": "2026-12-19"}
+      ],
+      "status": "verified",
+      "verification_note": "No game footage, logos or cars modelled on the game's artwork."
+    },
+
+    {"id": "cand-hannah-montana-india", "year": 2007, "category": "television", "scope": "international_in_india", "title": "Hannah Montana on Disney Channel India", "claim": "Proposed: Hannah Montana aired on Disney Channel India in the late 2000s.", "status": "candidate", "verification_note": "Needs Indian broadcast dates; US premiere (2006) is not the Indian one."},
+    {"id": "cand-ben10-india", "year": 2006, "category": "television", "scope": "international_in_india", "title": "Ben 10 on Cartoon Network India", "claim": "Proposed: Ben 10 was a hit on Cartoon Network India.", "status": "candidate", "verification_note": "Needs Indian premiere date and a popularity source."},
+    {"id": "cand-pokemon-india", "year": 2003, "category": "television", "scope": "international_in_india", "title": "Pokemon on Indian TV", "claim": "Proposed: Pokemon became popular on Indian television in the early 2000s.", "status": "candidate", "verification_note": "Needs channel and date."},
+    {"id": "cand-shaka-laka-boom-boom", "year": 2000, "category": "television", "scope": "national", "title": "Shaka Laka Boom Boom", "claim": "Proposed: Shaka Laka Boom Boom aired in the early 2000s.", "status": "candidate", "verification_note": "Needs channel and run dates."},
+    {"id": "cand-son-pari", "year": 2000, "category": "television", "scope": "national", "title": "Son Pari", "claim": "Proposed: Son Pari aired on Star Plus in the early 2000s.", "status": "candidate", "verification_note": "Needs run dates."},
+    {"id": "cand-shararat", "year": 2003, "category": "television", "scope": "national", "title": "Shararat", "claim": "Proposed: Shararat aired mid-2000s.", "status": "candidate", "verification_note": "Needs run dates."},
+    {"id": "cand-hatim", "year": 2003, "category": "television", "scope": "national", "title": "Hatim", "claim": "Proposed: Hatim aired on Star Plus around 2003-04.", "status": "candidate", "verification_note": "Needs run dates."},
+    {"id": "cand-khichdi", "year": 2002, "category": "television", "scope": "national", "title": "Khichdi", "claim": "Proposed: Khichdi aired on Star Plus from 2002.", "status": "candidate", "verification_note": "Needs run dates."},
+    {"id": "cand-cid", "year": 1998, "category": "television", "scope": "national", "title": "CID", "claim": "Proposed: CID began on Sony TV in 1998 and ran through the 2000s.", "status": "candidate", "verification_note": "Needs source."},
+    {"id": "cand-cyber-cafes", "year": 2002, "category": "technology", "scope": "national", "title": "Cyber cafe culture", "claim": "Proposed: hourly-rate cyber cafes were the main internet access point for students in the early-mid 2000s.", "status": "candidate", "verification_note": "Needs data (IAMAI or similar) and Mumbai-specific evidence."},
+    {"id": "cand-bluetooth-sharing", "year": 2006, "category": "technology", "scope": "national", "title": "Bluetooth song sharing", "claim": "Proposed: sharing songs and videos over Bluetooth/infrared was common among students in the mid-late 2000s.", "status": "candidate", "verification_note": "Needs a contemporaneous source."},
+    {"id": "cand-blackberry-bbm", "year": 2009, "category": "technology", "scope": "national", "title": "BlackBerry and BBM", "claim": "Proposed: BlackBerry phones and BBM peaked in Indian cities around 2009-2011.", "status": "candidate", "verification_note": "Needs market-share source."},
+    {"id": "cand-sony-ericsson-walkman", "year": 2005, "category": "technology", "scope": "international_in_india", "title": "Sony Ericsson Walkman phones", "claim": "Proposed: Walkman-branded music phones were aspirational in India mid-2000s.", "status": "candidate", "verification_note": "Needs launch dates and India source."},
+    {"id": "cand-yahoo-messenger", "year": 2003, "category": "technology", "scope": "international_in_india", "title": "Yahoo Messenger chat rooms", "claim": "Proposed: Yahoo Messenger was widely used in India in the early 2000s.", "status": "candidate", "verification_note": "Needs source."},
+    {"id": "cand-inorbit-malad", "year": 2004, "category": "mumbai", "scope": "mumbai", "title": "Inorbit Mall Malad opens", "claim": "Proposed: Inorbit Mall in Malad opened in the mid-2000s.", "status": "candidate", "verification_note": "Needs opening date."},
+    {"id": "cand-rcity-ghatkopar", "year": 2009, "category": "mumbai", "scope": "mumbai", "title": "R City Mall Ghatkopar opens", "claim": "Proposed: R City Mall opened in Ghatkopar around 2009.", "status": "candidate", "verification_note": "Needs opening date."},
+    {"id": "cand-oberoi-mall", "year": 2008, "category": "mumbai", "scope": "mumbai", "title": "Oberoi Mall Goregaon opens", "claim": "Proposed: Oberoi Mall opened in Goregaon in the late 2000s.", "status": "candidate", "verification_note": "Needs opening date."},
+    {"id": "cand-phoenix-mills", "year": 2007, "category": "mumbai", "scope": "mumbai", "title": "Phoenix Mills transformation", "claim": "Proposed: the Phoenix Mills compound in Lower Parel became a major retail destination in the 2000s.", "status": "candidate", "verification_note": "Needs dated source."},
+    {"id": "cand-fashion-street", "year": 2000, "category": "fashion", "scope": "mumbai", "title": "Fashion Street bargains", "claim": "Proposed: Fashion Street near Churchgate was the go-to for budget college clothes.", "status": "candidate", "verification_note": "Needs source; avoid invented prices."},
+    {"id": "cand-low-rise-jeans", "year": 2003, "category": "fashion", "scope": "international_in_india", "title": "Low-rise jeans", "claim": "Proposed: low-rise jeans and graphic tees were a youth trend in the early-mid 2000s.", "status": "candidate", "verification_note": "Needs Indian fashion source."},
+    {"id": "cand-friendship-bands", "year": 2002, "category": "social", "scope": "national", "title": "Friendship Day bands", "claim": "Proposed: friendship bands on Friendship Day (first Sunday of August) were a school/college ritual.", "status": "candidate", "verification_note": "Needs source."},
+    {"id": "cand-irani-cafes", "year": 2005, "category": "food", "scope": "mumbai", "title": "Irani cafes and bun maska", "claim": "Proposed: Mumbai's Irani cafes, known for bun maska and chai, were declining in number through the 2000s.", "status": "candidate", "verification_note": "Needs dated source with numbers."},
+    {"id": "cand-vada-pav", "year": 2000, "category": "food", "scope": "mumbai", "title": "Vada pav as Mumbai's fuel", "claim": "Proposed: vada pav was the city's cheapest everyday meal for students and commuters.", "status": "candidate", "verification_note": "Needs source; no invented historical prices."},
+    {"id": "cand-multiplex", "year": 2000, "category": "movies", "scope": "mumbai", "title": "Multiplexes arrive in Mumbai", "claim": "Proposed: Mumbai's first multiplexes opened in the early 2000s.", "status": "candidate", "verification_note": "Needs names and opening dates."}
+  ]
+}

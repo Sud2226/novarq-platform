@@ -1,0 +1,32 @@
+# One HTTPS origin for everything. Caddy obtains and renews the Let's Encrypt certificate itself.
+#   https://<SITE_DOMAIN>/api/*   -> FastAPI (studio API, Instagram OAuth callback)
+#   https://<SITE_DOMAIN>/media/* -> FastAPI static files (rendered reels; Instagram downloads from here)
+#   https://<SITE_DOMAIN>/*       -> Next.js studio
+{$SITE_DOMAIN} {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	@backend path /api/* /media/*
+	handle @backend {
+		request_body {
+			max_size 200MB
+		}
+		reverse_proxy api:8000 {
+			flush_interval -1
+		}
+	}
+
+	handle {
+		encode zstd gzip
+		reverse_proxy web:3000
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}

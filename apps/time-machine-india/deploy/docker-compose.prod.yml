@@ -1,0 +1,101 @@
+# Production stack for a single VPS (e.g. Hostinger KVM 2, Ubuntu 24.04 with Docker).
+# Started by deploy/hostinger/install.sh:
+#   docker compose -f deploy/docker-compose.prod.yml --env-file .env up -d --build
+# Only Caddy is published (80/443). Postgres, Redis, API and web stay on the private network.
+name: timemachine
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
+x-backend: &backend
+  image: timemachine-backend:latest
+  pull_policy: never
+  env_file: ../.env
+  restart: unless-stopped
+  volumes: [media:/data]
+  logging: *logging
+  depends_on:
+    db: { condition: service_healthy }
+    redis: { condition: service_healthy }
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN:?set SITE_DOMAIN in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [api, web]
+    logging: *logging
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: tm
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: timemachine
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tm -d timemachine"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    logging: *logging
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "60", "1"]
+    volumes: [redisdata:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    logging: *logging
+
+  api:
+    <<: *backend
+    build: ../backend
+    pull_policy: build
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health', timeout=4)"]
+      interval: 15s
+      timeout: 6s
+      retries: 10
+      start_period: 30s
+
+  worker:  # video renders (CPU-heavy, one at a time)
+    <<: *backend
+    command: ["celery", "-A", "app.worker.celery_app", "worker", "-l", "info", "-Q", "render", "--concurrency", "1", "-n", "render@%h"]
+
+  publisher:  # publishing, scheduler ticks, insights: never waits behind a render
+    <<: *backend
+    command: ["celery", "-A", "app.worker.celery_app", "worker", "-l", "info", "-Q", "default", "--concurrency", "2", "-n", "publish@%h"]
+
+  beat:
+    <<: *backend
+    command: ["celery", "-A", "app.worker.celery_app", "beat", "-l", "info", "--schedule", "/tmp/celerybeat-schedule"]
+
+  web:
+    image: timemachine-web:latest
+    build:
+      context: ../web
+      args:
+        NEXT_PUBLIC_API_URL: same-origin   # relative /api calls; Caddy routes them to the API
+    restart: unless-stopped
+    logging: *logging
+
+volumes:
+  pgdata: {}
+  redisdata: {}
+  media: {}
+  caddy_data: {}
+  caddy_config: {}
