@@ -1,0 +1,85 @@
+{
+  "series": [
+    {
+      "code": "S01", "title": "Mumbai Nostalgia", "color": "#f5b041",
+      "theme": "One year of Mumbai per episode: how the city moved, ate, shopped and hung out.",
+      "categories": ["mumbai", "social", "food", "technology"],
+      "episodes": [
+        {"number": 1, "title": "Mumbai in 2000", "focus_year": 2000, "year_from": 2000, "year_to": 2000},
+        {"number": 2, "title": "Mumbai in 2001", "focus_year": 2001, "year_from": 2001, "year_to": 2001},
+        {"number": 3, "title": "Mumbai in 2002", "focus_year": 2002, "year_from": 2002, "year_to": 2002},
+        {"number": 4, "title": "Mumbai in 2003", "focus_year": 2003, "year_from": 2003, "year_to": 2003},
+        {"number": 5, "title": "Mumbai in 2004", "focus_year": 2004, "year_from": 2004, "year_to": 2004},
+        {"number": 6, "title": "Mumbai in 2005", "focus_year": 2005, "year_from": 2005, "year_to": 2005},
+        {"number": 7, "title": "Mumbai in 2006", "focus_year": 2006, "year_from": 2006, "year_to": 2006},
+        {"number": 8, "title": "Mumbai in 2007", "focus_year": 2007, "year_from": 2007, "year_to": 2007},
+        {"number": 9, "title": "Mumbai in 2008", "focus_year": 2008, "year_from": 2008, "year_to": 2008},
+        {"number": 10, "title": "Mumbai in 2009", "focus_year": 2009, "year_from": 2009, "year_to": 2009}
+      ]
+    },
+    {
+      "code": "S02", "title": "The Mobile Phone Evolution", "color": "#5dade2",
+      "theme": "From keypads and missed calls to 4G: how phones rewired everyday India.",
+      "categories": ["technology", "social", "games"],
+      "episodes": [
+        {"number": 1, "title": "Nokia and keypad phones", "focus_year": 2000, "year_from": 1998, "year_to": 2009,
+         "brief": "Keypad phones, free incoming calls, Snake and the missed-call code.",
+         "fact_ids": ["nokia-3310-2000", "incoming-calls-free-2003", "nokia-1100-2003", "nokia-snake", "missed-calls-india"]},
+        {"number": 2, "title": "Sony Ericsson and Walkman phones", "year_from": 2004, "year_to": 2009},
+        {"number": 3, "title": "Bluetooth and infrared sharing", "year_from": 2004, "year_to": 2010},
+        {"number": 4, "title": "BlackBerry and QWERTY phones", "year_from": 2007, "year_to": 2012},
+        {"number": 5, "title": "First touchscreen smartphones", "focus_year": 2008, "year_from": 2006, "year_to": 2012},
+        {"number": 6, "title": "The smartphone revolution", "focus_year": 2016, "year_from": 2010, "year_to": 2017}
+      ]
+    },
+    {
+      "code": "S03", "title": "School Days", "color": "#58d68d",
+      "theme": "Bags, tiffins, vacations and the after-school routine.",
+      "categories": ["social", "television", "games", "fashion"],
+      "episodes": [
+        {"number": 1, "title": "School bags and uniforms", "year_from": 2000, "year_to": 2010},
+        {"number": 2, "title": "Lunch boxes and recess", "year_from": 2000, "year_to": 2010},
+        {"number": 3, "title": "Summer vacations", "year_from": 2000, "year_to": 2010},
+        {"number": 4, "title": "Cartoon-watching routines", "year_from": 2000, "year_to": 2010},
+        {"number": 5, "title": "Video games after school", "year_from": 2000, "year_to": 2010},
+        {"number": 6, "title": "School friends and birthday parties", "year_from": 2000, "year_to": 2010}
+      ]
+    },
+    {
+      "code": "S04", "title": "Mumbai Street Culture", "color": "#ec7063",
+      "theme": "Trains, vada pav, sea-face evenings and street shopping.",
+      "categories": ["mumbai", "food", "fashion", "social"],
+      "episodes": [
+        {"number": 1, "title": "Local trains", "year_from": 2000, "year_to": 2017},
+        {"number": 2, "title": "Vada pav culture", "year_from": 2000, "year_to": 2017},
+        {"number": 3, "title": "Marine Drive evenings", "year_from": 2000, "year_to": 2017},
+        {"number": 4, "title": "College hangouts", "year_from": 2000, "year_to": 2017},
+        {"number": 5, "title": "Street shopping", "year_from": 2000, "year_to": 2017},
+        {"number": 6, "title": "Mumbai traffic and taxis", "year_from": 2000, "year_to": 2017}
+      ]
+    },
+    {
+      "code": "S05", "title": "The Entertainment Generation", "color": "#af7ac5",
+      "theme": "Channels, sitcoms, multiplexes and countdown shows.",
+      "categories": ["television", "movies", "music"],
+      "episodes": [
+        {"number": 1, "title": "Disney Channel", "year_from": 2004, "year_to": 2012},
+        {"number": 2, "title": "Cartoon Network", "year_from": 2000, "year_to": 2012},
+        {"number": 3, "title": "Indian children's television", "year_from": 2000, "year_to": 2010,
+         "fact_ids": ["hungama-doraemon-2005", "sarabhai-2004", "tmkoc-2008"]},
+        {"number": 4, "title": "Bollywood in the 2000s", "year_from": 2000, "year_to": 2009},
+        {"number": 5, "title": "Multiplex culture", "year_from": 2000, "year_to": 2012},
+        {"number": 6, "title": "Music and television countdown shows", "year_from": 2000, "year_to": 2010}
+      ]
+    }
+  ],
+  "weekly_slots": [
+    {"weekday": 0, "time_local": "19:30", "series": "S01"},
+    {"weekday": 1, "time_local": "19:30", "series": "S03"},
+    {"weekday": 2, "time_local": "19:30", "series": "S02"},
+    {"weekday": 3, "time_local": "19:30", "series": "S05"},
+    {"weekday": 4, "time_local": "19:30", "series": "S04"},
+    {"weekday": 5, "time_local": "12:30", "series": "S04"},
+    {"weekday": 6, "time_local": "11:00", "series": "S05"}
+  ]
+}
