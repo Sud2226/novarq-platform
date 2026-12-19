@@ -112,3 +112,22 @@ def test_bootstrap_reset_admin_issues_new_password_and_signs_out(client, capsys)
     assert second != first
     assert client.get("/auth/session").status_code == 401
     login(client, "admin", second)
+
+
+def test_bootstrap_visible_limits_the_launcher_to_deployed_apps(client, capsys):
+    assert bootstrap(["--visible", "timemachine"]) == 0
+    from app.db import new_session as ns
+    from app.models import Application
+    db = ns()
+    vis = {a.slug: a.visible for a in db.scalars(select(Application))}
+    db.close()
+    assert vis == {"leadpilot": False, "insight": False, "dataforge": False, "workforce": False, "timemachine": True}
+
+
+def test_several_public_addresses_are_accepted_as_origins(client, monkeypatch):
+    from app.config import get_settings
+    monkeypatch.setattr(get_settings(), "public_base_url", "https://novarq-ai.tech, https://srv2290730.hstgr.cloud")
+    make_user("asha")
+    for origin, code in (("https://srv2290730.hstgr.cloud", 200), ("https://novarq-ai.tech", 200), ("https://evil.example", 403)):
+        r = client.post("/auth/login", json={"username": "asha", "password": PASSWORD}, headers={"Origin": origin})
+        assert r.status_code == code, origin

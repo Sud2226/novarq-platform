@@ -5,6 +5,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 // "same-origin" (production behind Caddy) -> relative URLs like /api/...; unset -> local dev API.
 const RAW_API = process.env.NEXT_PUBLIC_API_URL;
 export const API = (RAW_API === undefined ? "http://localhost:8000" : RAW_API === "same-origin" ? "" : RAW_API).replace(/\/$/, "");
+// Set (e.g. "/login") only on the NOVARQ platform, where sign-in belongs to the platform, not the studio.
+const PLATFORM_LOGIN = process.env.NEXT_PUBLIC_PLATFORM_LOGIN || "";
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -29,6 +31,11 @@ export async function api<T = any>(path: string, opts: Opts = {}): Promise<T> {
   const t = getToken();
   if (t) headers["Authorization"] = `Bearer ${t}`;
   const res = await fetch(`${API}${path}`, { ...opts, headers, body, cache: "no-store" });
+  // On the NOVARQ platform an expired sign-in comes back as 401 from the gateway: go to the platform sign-in.
+  if (res.status === 401 && PLATFORM_LOGIN && typeof window !== "undefined") {
+    window.location.assign(`${PLATFORM_LOGIN}?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
+    throw new ApiError(401, "Signed out. Taking you to sign in…");
+  }
   if (!res.ok) {
     let detail: unknown = res.statusText;
     try {

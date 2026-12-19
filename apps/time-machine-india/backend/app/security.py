@@ -6,9 +6,23 @@ import hashlib
 import hmac
 
 from cryptography.fernet import Fernet, InvalidToken, MultiFernet
-from fastapi import Header, HTTPException, Query
+from fastapi import Header, HTTPException, Query, Request
 
 from .config import get_settings
+
+SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+_platform_verifier = None
+
+
+def platform_verifier():
+    """The NOVARQ platform pass verifier (JWKS from the identity service), created on first use."""
+    global _platform_verifier
+    if _platform_verifier is None:
+        from .platform_auth import Verifier
+
+        s = get_settings()
+        _platform_verifier = Verifier(s.platform_jwks_url, issuer=s.platform_issuer)
+    return _platform_verifier
 
 
 class TokenCryptoError(RuntimeError):
@@ -53,7 +67,29 @@ def reencrypt(blob: str) -> str:
     return _fernet().rotate(blob.encode()).decode()
 
 
-def require_api_token(authorization: str | None = Header(default=None), token: str | None = Query(default=None)) -> None:
+def require_api_token(request: Request, authorization: str | None = Header(default=None),
+                      token: str | None = Query(default=None)) -> None:
+    """On the NOVARQ platform (PLATFORM_APP set) a valid signed pass from the gateway is enough; the
+    studio token still works for scripts, but only as a bearer header, never in the URL."""
+    s = get_settings()
+    if s.platform_app:
+        assertion = request.headers.get("x-platform-assertion")
+        if assertion:
+            from .platform_auth import PlatformAuthError
+
+            try:
+                ident = platform_verifier().verify(assertion, app=s.platform_app)
+            except PlatformAuthError:
+                raise HTTPException(401, "Invalid platform sign-in. Sign in again.")
+            if ident.level == "read_only" and request.method not in SAFE_METHODS:
+                raise HTTPException(403, "You have read-only access to this studio")
+            request.state.platform_user = ident
+            return
+        token = None  # never accept the studio token from the query string on the platform
+    return _studio_token_check(authorization, token)
+
+
+def _studio_token_check(authorization: str | None, token: str | None) -> None:
     """Bearer-token guard for the studio API. Disabled only when STUDIO_API_TOKEN is empty (dev)."""
     expected = get_settings().studio_api_token
     if not expected:

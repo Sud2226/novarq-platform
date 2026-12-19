@@ -11,7 +11,7 @@ from .. import audit, registry, sessions
 from ..db import get_db
 from ..deps import client_ip, ready_session
 from ..models import AppAccess, AuditLog, Favorite, Notification, User, utcnow
-from ..sessions import SessionView
+from ..sessions import SessionView, iso
 
 router = APIRouter(prefix="/auth/me", tags=["me"])
 
@@ -35,7 +35,7 @@ def my_apps(view: SessionView = Depends(ready_session), db: Session = Depends(ge
         out.append({
             "slug": a["slug"], "name": a["name"], "path": a["path_prefix"] + "/", "level": level,
             "status": "maintenance" if a["maintenance"] else a["status"], "favorite": a["slug"] in favs,
-            "last_accessed_at": acc.last_accessed_at.isoformat() if acc else None,
+            "last_accessed_at": iso(acc.last_accessed_at) if acc else None,
             "open_count": acc.open_count if acc else 0,
         })
     return out
@@ -67,8 +67,8 @@ def my_activity(limit: int = 50, view: SessionView = Depends(ready_session), db:
     opens = db.scalars(select(AppAccess).where(AppAccess.user_id == view.user_id)
                        .order_by(AppAccess.last_accessed_at.desc()))
     return {
-        "events": [{"at": r.at.isoformat(), "action": r.action, "ip": r.ip} for r in rows],
-        "recent_apps": [{"app": o.app_slug, "last_accessed_at": o.last_accessed_at.isoformat(), "open_count": o.open_count}
+        "events": [{"at": iso(r.at), "action": r.action, "ip": r.ip} for r in rows],
+        "recent_apps": [{"app": o.app_slug, "last_accessed_at": iso(o.last_accessed_at), "open_count": o.open_count}
                         for o in opens],
     }
 
@@ -77,7 +77,7 @@ def my_activity(limit: int = 50, view: SessionView = Depends(ready_session), db:
 def my_notifications(view: SessionView = Depends(ready_session), db: Session = Depends(get_db)) -> list[dict]:
     rows = db.scalars(select(Notification).where(or_(Notification.user_id == view.user_id, Notification.user_id.is_(None)))
                       .order_by(Notification.id.desc()).limit(100))
-    return [{"id": n.id, "title": n.title, "body": n.body, "app": n.app_slug, "created_at": n.created_at.isoformat(),
+    return [{"id": n.id, "title": n.title, "body": n.body, "app": n.app_slug, "created_at": iso(n.created_at),
              "read": n.read_at is not None} for n in rows]
 
 

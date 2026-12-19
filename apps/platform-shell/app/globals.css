@@ -1,0 +1,44 @@
+@import "tailwindcss";
+@import "@fontsource/ibm-plex-sans/400.css";
+@import "@fontsource/ibm-plex-sans/500.css";
+@import "@fontsource/ibm-plex-sans/600.css";
+@import "@fontsource/ibm-plex-sans/700.css";
+
+/* NOVARQ platform tokens.
+   Ink and paper are cool, so the five app colours carry all the warmth on the page. */
+@theme {
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+
+  --color-ink: #172033;        /* sidebar, headings */
+  --color-ink-soft: #24314a;   /* sidebar hover */
+  --color-slate: #2a3446;      /* body text */
+  --color-muted: #5b6577;      /* secondary text */
+  --color-line: #e3e6ec;       /* rules and borders */
+  --color-paper: #f5f6f8;      /* page */
+  --color-focus: #3356d6;
+
+  --color-app-leadpilot: #0f8a6a;
+  --color-app-insight: #3356d6;
+  --color-app-dataforge: #b07a0c;
+  --color-app-workforce: #6b3fd1;
+  --color-app-timemachine: #c92e63;
+
+  --color-ok: #17803d;
+  --color-warn: #a15c00;
+  --color-bad: #c0262d;
+}
+
+html, body { height: 100%; }
+body { @apply bg-paper text-slate antialiased; font-feature-settings: "tnum" 1; }
+:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+@utility field { @apply w-full rounded-md border border-line bg-white px-3 py-2 text-[15px] text-ink outline-none focus:border-focus focus:ring-2 focus:ring-focus/20; }
+@utility field-label { @apply mb-1.5 block text-sm font-medium text-ink; }
+@utility btn { @apply inline-flex items-center justify-center gap-2 rounded-md px-3.5 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50; }
+@utility btn-primary { @apply btn bg-ink text-white hover:bg-ink-soft; }
+@utility btn-quiet { @apply btn border border-line bg-white text-ink hover:bg-paper; }
+@utility btn-danger { @apply btn border border-bad/30 bg-white text-bad hover:bg-bad/5; }
+@utility panel { @apply rounded-lg border border-line bg-white; }
+@utility th { @apply px-4 py-2.5 text-left text-sm font-medium text-muted; }
+@utility td { @apply px-4 py-3 text-sm align-top; }

@@ -47,8 +47,9 @@ class Settings(BaseSettings):
         return "__Host-nvq_session" if self.cookie_secure else "nvq_session"
 
     @property
-    def public_origin(self) -> str:
-        return self.public_base_url.rstrip("/")
+    def public_origins(self) -> set[str]:
+        """PUBLIC_BASE_URL may list several addresses, comma-separated (e.g. the domain and the server name)."""
+        return {u.strip().rstrip("/") for u in self.public_base_url.split(",") if u.strip()}
 
 
 @lru_cache

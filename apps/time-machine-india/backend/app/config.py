@@ -27,6 +27,14 @@ class Settings(BaseSettings):
     api_public_url: str = "http://localhost:8000"  # where Instagram redirects back to
     timezone: str = "Asia/Kolkata"
 
+    # --- NOVARQ platform (empty = standalone, as before) -------------------
+    # Path the studio is served under on the platform's domain, e.g. /timemachine.
+    app_base_path: str = ""
+    # Set to "timemachine" to accept the platform gateway's signed pass instead of the studio token.
+    platform_app: str = ""
+    platform_jwks_url: str = "http://identity:8000/auth/jwks"
+    platform_issuer: str = "novarq-platform"
+
     # --- Storage -----------------------------------------------------------
     media_root: str = str(BACKEND_DIR / "data" / "media")
     # Public HTTPS base that serves MEDIA_ROOT (e.g. a CDN or tunnel). Instagram must be able to cURL it.

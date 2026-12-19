@@ -34,8 +34,9 @@ class PasswordIn(BaseModel):
 
 
 def session_payload(db: Session, view: SessionView) -> dict:
-    names = {a["slug"]: a["name"] for a in registry.all_apps(db)}
-    apps = sorted(names) if view.platform_role == "super_admin" else sorted(view.grants)
+    # Only apps shown on the launcher (deployed on this server) are offered for switching.
+    names = {a["slug"]: a["name"] for a in registry.all_apps(db) if a["visible"]}
+    apps = sorted(names) if view.platform_role == "super_admin" else sorted(a for a in view.grants if a in names)
     return {
         "user": {
             "id": str(view.user_id), "username": view.username, "full_name": view.full_name,

@@ -128,3 +128,17 @@ def test_favorites_and_notifications(root):
     client.post("/auth/admin/notifications", headers=h, json={"title": "Maintenance tonight", "body": "From 11 pm"})
     notes = client.get("/auth/me/notifications").json()
     assert notes[0]["title"] == "Maintenance tonight"
+
+
+def test_hidden_apps_are_left_out_of_the_session_switcher(root):
+    client, csrf = root
+    client.patch("/auth/admin/apps/dataforge", headers={"X-CSRF-Token": csrf}, json={"visible": False})
+    apps = [a["app"] for a in client.get("/auth/session").json()["access"]]
+    assert "dataforge" not in apps and "insight" in apps
+
+
+def test_timestamps_carry_their_utc_offset(root):
+    client, _ = root
+    users = client.get("/auth/admin/users").json()
+    assert all(u["created_at"].endswith("+00:00") for u in users)
+    assert client.get("/auth/admin/audit").json()[0]["at"].endswith("+00:00")

@@ -34,7 +34,7 @@ def current_session(request: Request, db: Session = Depends(get_db)) -> SessionV
 def check_origin(request: Request) -> None:
     """Refuse cross-site form posts. Browsers send Origin on POST; a mismatch means another site sent it."""
     origin = request.headers.get("origin")
-    if origin and origin.rstrip("/") != get_settings().public_origin:
+    if origin and origin.rstrip("/") not in get_settings().public_origins:
         raise HTTPException(403, "Cross-site request refused")
 
 

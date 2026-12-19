@@ -48,7 +48,7 @@
 	request_header -X-Platform-Assertion
 
 	@lp_api path /leadpilot/api/*
-	@lp path /leadpilot/*
+	@lp path /leadpilot /leadpilot/*
 	@insight path /insight/*
 	@dataforge path /dataforge/*
 	@wf_hooks path /workforce/api/v1/hooks/*
@@ -57,22 +57,31 @@
 		header X-API-Key *
 	}
 	@wf_api path /workforce/api/* /workforce/docs /workforce/openapi.json
-	@wf path /workforce/*
+	@wf path /workforce /workforce/*
 	@tm_public path /timemachine/media/* /timemachine/api/instagram/callback
 	@tm_api path /timemachine/api/*
-	@tm path /timemachine/*
+	@tm path /timemachine /timemachine/*
 
 	route {
 		# The gateway check is for Caddy only.
 		respond /auth/verify 404
-		# Bare /api belongs to no app.
+
+		# Time Machine's addresses from before it moved under /timemachine. The Instagram callback and
+		# media links already registered with Meta keep working; old settings links land in the studio.
+		handle /api/instagram/callback {
+			import app tm-api:8000
+		}
+		handle /media/* {
+			import app tm-api:8000
+		}
+		redir /settings/integrations/instagram* /timemachine{uri} 302
+
+		# Any other bare /api belongs to no app.
 		respond /api/* 404
-		# /insight -> /insight/ and so on, so every app sees its own prefix.
-		redir /leadpilot /leadpilot/ 308
+		# The FastAPI apps strip their prefix, so they need the trailing slash. The Next.js apps (LeadPilot,
+		# Workforce, Time Machine) handle their bare prefix themselves: a redirect here would loop with theirs.
 		redir /insight /insight/ 308
 		redir /dataforge /dataforge/ 308
-		redir /workforce /workforce/ 308
-		redir /timemachine /timemachine/ 308
 
 		handle /auth/* {
 			request_body {

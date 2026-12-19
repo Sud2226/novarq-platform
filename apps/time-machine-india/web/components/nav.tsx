@@ -4,6 +4,9 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 
+// Set only on the NOVARQ platform, where the studio sits beside other applications.
+const ON_PLATFORM = Boolean(process.env.NEXT_PUBLIC_PLATFORM_LOGIN);
+
 const LINKS: [string, string, string][] = [
   ["/", "Dashboard", "◉"],
   ["/research", "Research & Timeline", "⌕"],
@@ -38,6 +41,13 @@ export default function Nav() {
             </Link>
           );
         })}
+        {ON_PLATFORM && (
+          // A plain link, not <Link>: the platform launcher is another app, outside this studio's basePath.
+          <a href="/">
+            <span className="ico">←</span>
+            All applications
+          </a>
+        )}
       </nav>
       <p className="tagline">“Some Memories Never Get Old. Let’s Go Back.”</p>
     </aside>

@@ -1,0 +1,186 @@
+# NOVARQ platform on one VPS. Started by deploy/install.sh; updated per app by deploy/update.sh.
+#   docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env up -d
+#
+# Only Caddy publishes ports (80/443). Everything else is on the private network.
+# Time Machine keeps the Docker volumes it already had (timemachine_*), so its data carries over as is.
+# Memory and CPU caps follow docs/architecture.md; re-tune them from `docker stats` once real traffic runs.
+name: novarq
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
+x-tm-backend: &tm-backend
+  image: novarq/timemachine-backend:${TM_TAG:-latest}
+  pull_policy: never  # built locally by tm-api
+  env_file: env/timemachine.env
+  environment: &tm-env
+    APP_ENV: production
+    DATABASE_URL: postgresql+psycopg://tm:${TM_POSTGRES_PASSWORD:?run deploy/install.sh}@tm-db:5432/timemachine
+    REDIS_URL: redis://tm-redis:6379/0
+    DISABLE_DEV_TICKER: "1"
+    MEDIA_ROOT: /data/media
+    APP_BASE_PATH: /timemachine
+    PLATFORM_APP: timemachine
+    PLATFORM_JWKS_URL: http://identity:8000/auth/jwks
+    API_PUBLIC_URL: https://${TM_PUBLIC_HOST:?run deploy/install.sh}/timemachine
+    WEB_ORIGIN: https://${TM_PUBLIC_HOST}/timemachine
+    PUBLIC_MEDIA_BASE_URL: https://${TM_PUBLIC_HOST}/timemachine/media
+  volumes: [tm_media:/data]
+  restart: unless-stopped
+  logging: *logging
+  depends_on:
+    tm-db: { condition: service_healthy }
+    tm-redis: { condition: service_healthy }
+
+services:
+  # ------------------------------------------------------------------ edge
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      PLATFORM_DOMAIN: ${PLATFORM_DOMAIN:?run deploy/install.sh}
+    volumes:
+      - ../infrastructure/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ../infrastructure/caddy/sites:/etc/caddy/sites:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [identity, platform-shell]
+    mem_limit: 128m
+    cpus: 0.5
+    logging: *logging
+
+  # ------------------------------------------------------------------ platform
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run deploy/install.sh}
+      PLATFORM_DB_PASSWORD: ${PLATFORM_DB_PASSWORD}
+      LEADPILOT_DB_PASSWORD: ${LEADPILOT_DB_PASSWORD}
+      INSIGHT_DB_PASSWORD: ${INSIGHT_DB_PASSWORD}
+      DATAFORGE_DB_PASSWORD: ${DATAFORGE_DB_PASSWORD}
+      WORKFORCE_DB_PASSWORD: ${WORKFORCE_DB_PASSWORD}
+      TIMEMACHINE_DB_PASSWORD: ${TIMEMACHINE_DB_PASSWORD}
+    command: ["postgres", "-c", "shared_buffers=256MB", "-c", "max_connections=150"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ../infrastructure/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      retries: 30
+    mem_limit: 1g
+    cpus: 1.0
+    logging: *logging
+
+  identity:
+    image: novarq/identity:${IDENTITY_TAG:-latest}
+    build: ../services/identity
+    restart: unless-stopped
+    environment:
+      ENVIRONMENT: production
+      DATABASE_URL: postgresql+psycopg://platform:${PLATFORM_DB_PASSWORD}@postgres:5432/platform
+      PUBLIC_BASE_URL: ${PUBLIC_ORIGINS:?run deploy/install.sh}
+      SIGNING_KEY_FILE: /run/keys/signing.pem
+      COOKIE_SECURE: "true"
+    volumes:
+      - ./secrets/signing.pem:/run/keys/signing.pem:ro
+    depends_on:
+      postgres: { condition: service_healthy }
+    mem_limit: 256m
+    cpus: 0.5
+    logging: *logging
+
+  platform-shell:
+    image: novarq/platform-shell:${SHELL_TAG:-latest}
+    build: ../apps/platform-shell
+    restart: unless-stopped
+    mem_limit: 384m
+    cpus: 0.5
+    logging: *logging
+
+  # ------------------------------------------------------------------ Time Machine India
+  tm-db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: tm
+      POSTGRES_PASSWORD: ${TM_POSTGRES_PASSWORD}
+      POSTGRES_DB: timemachine
+    volumes: [tm_pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tm -d timemachine"]
+      interval: 5s
+      retries: 30
+    mem_limit: 512m
+    cpus: 0.5
+    logging: *logging
+
+  tm-redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "60", "1", "--maxmemory", "128mb"]
+    volumes: [tm_redisdata:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 30
+    mem_limit: 192m
+    cpus: 0.25
+    logging: *logging
+
+  tm-api:
+    <<: *tm-backend
+    build: ../apps/time-machine-india/backend
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health', timeout=4)"]
+      interval: 15s
+      timeout: 6s
+      retries: 10
+      start_period: 30s
+    mem_limit: 512m
+    cpus: 0.5
+
+  tm-worker:  # video renders: CPU-heavy, one at a time
+    <<: *tm-backend
+    command: ["celery", "-A", "app.worker.celery_app", "worker", "-l", "info", "-Q", "render", "--concurrency", "1", "-n", "render@%h"]
+    mem_limit: 2g
+    cpus: 1.5
+
+  tm-publisher:  # publishing, scheduler ticks, insights
+    <<: *tm-backend
+    command: ["celery", "-A", "app.worker.celery_app", "worker", "-l", "info", "-Q", "default", "--concurrency", "1", "-n", "publish@%h"]
+    mem_limit: 384m
+    cpus: 0.5
+
+  tm-beat:
+    <<: *tm-backend
+    command: ["celery", "-A", "app.worker.celery_app", "beat", "-l", "info", "--schedule", "/tmp/celerybeat-schedule"]
+    mem_limit: 192m
+    cpus: 0.25
+
+  tm-web:
+    image: novarq/timemachine-web:${TM_TAG:-latest}
+    build:
+      context: ../apps/time-machine-india/web
+      args:
+        NEXT_PUBLIC_API_URL: /timemachine
+        NEXT_BASE_PATH: /timemachine
+        NEXT_PUBLIC_PLATFORM_LOGIN: /login
+    restart: unless-stopped
+    mem_limit: 384m
+    cpus: 0.5
+    logging: *logging
+
+volumes:
+  pgdata: {}
+  # Certificates: reuse Time Machine's, so this server's certificate isn't requested again.
+  caddy_data: { external: true, name: timemachine_caddy_data }
+  caddy_config: {}
+  # Time Machine's existing data.
+  tm_pgdata: { external: true, name: timemachine_pgdata }
+  tm_media: { external: true, name: timemachine_media }
+  tm_redisdata: { external: true, name: timemachine_redisdata }

@@ -19,7 +19,7 @@ from ..deps import admin_session, client_ip
 from ..models import (ACCESS_LEVELS, APP_STATUSES, PLATFORM_ROLES, AppAccess, AppGrant, Application, AuditLog,
                       Notification, User, utcnow)
 from ..security import generate_password, hash_password
-from ..sessions import SessionView
+from ..sessions import SessionView, iso
 
 router = APIRouter(prefix="/auth/admin", tags=["admin"])
 USERNAME_RE = r"^[a-z0-9][a-z0-9._-]{1,63}$"
@@ -98,8 +98,8 @@ def _user_out(db: Session, u: User) -> dict:
     return {
         "id": str(u.id), "username": u.username, "full_name": u.full_name, "email": u.email,
         "platform_role": u.platform_role, "status": u.status, "must_change_password": u.must_change_password,
-        "last_login_at": u.last_login_at.isoformat() if u.last_login_at else None,
-        "created_at": u.created_at.isoformat(), "grants": grants,
+        "last_login_at": iso(u.last_login_at),
+        "created_at": iso(u.created_at), "grants": grants,
     }
 
 
@@ -288,7 +288,7 @@ def audit_log(limit: int = 100, before_id: int | None = None, action: str | None
         q = q.where(AuditLog.action.startswith(action))
     if user_id:
         q = q.where((AuditLog.actor_id == user_id) | (AuditLog.target_id == str(user_id)))
-    return [{"id": r.id, "at": r.at.isoformat(), "actor": r.actor_name, "action": r.action, "target_type": r.target_type,
+    return [{"id": r.id, "at": iso(r.at), "actor": r.actor_name, "action": r.action, "target_type": r.target_type,
              "target_id": r.target_id, "ip": r.ip, "detail": r.detail} for r in db.scalars(q)]
 
 
@@ -347,7 +347,7 @@ async def system_health(view: SessionView = Depends(admin_session), db: Session 
         "checked_at": utcnow().isoformat(),
         "apps": [{
             "slug": a.slug, "name": a.name, "badge": _badge(a, by_slug[a.slug]), **by_slug[a.slug],
-            "last_opened_at": last_open[a.slug].isoformat() if last_open.get(a.slug) else None,
+            "last_opened_at": iso(last_open.get(a.slug)),
         } for a in apps],
         # Container CPU, memory and disk come from the read-only Docker socket proxy (added in Phase 6).
         "host": None,

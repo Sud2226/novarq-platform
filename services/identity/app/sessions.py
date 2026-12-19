@@ -22,6 +22,11 @@ def aware(dt: datetime | None) -> datetime | None:
     return dt
 
 
+def iso(dt: datetime | None) -> str | None:
+    """A timestamp for the API, always with its UTC offset, so browsers don't read it as local time."""
+    return aware(dt).isoformat() if dt is not None else None
+
+
 @dataclass
 class SessionView:
     token_hash: str

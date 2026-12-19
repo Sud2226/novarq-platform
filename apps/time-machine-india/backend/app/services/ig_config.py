@@ -91,10 +91,17 @@ def normalise_base_url(value: str) -> str:
     if parts.username or parts.password or parts.query or parts.fragment:
         raise ValueError("Use just the domain: no credentials, query string or fragment.")
     path = parts.path.rstrip("/")
-    if path and path != CALLBACK_PATH:
+    if path.endswith(CALLBACK_PATH):
+        path = path[: -len(CALLBACK_PATH)]
+    # On the NOVARQ platform the studio lives under a base path (APP_BASE_PATH, e.g. /timemachine);
+    # that path, and only that one, is part of the base URL. Standalone installs keep "just the domain".
+    base_path = get_settings().app_base_path.rstrip("/")
+    if not path and base_path:
+        path = base_path
+    if path and path != base_path:
         raise ValueError(f"Use just the domain (the callback path {CALLBACK_PATH} is added automatically).")
     port = f":{parts.port}" if parts.port else ""
-    return f"{parts.scheme}://{host}{port}"
+    return f"{parts.scheme}://{host}{port}{path}"
 
 
 def _row(db: Session) -> IntegrationSetting | None:

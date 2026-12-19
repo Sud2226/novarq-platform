@@ -15,8 +15,8 @@ from sqlalchemy import func, select
 
 from . import audit, sessions
 from .db import new_session
-from .models import User
-from .registry import ensure_apps
+from .models import Application, User
+from .registry import ensure_apps, invalidate
 from .security import generate_password, hash_password
 
 ADMIN = "admin"
@@ -25,6 +25,7 @@ ADMIN = "admin"
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--reset-admin", action="store_true", help="issue a new one-time password for the admin account")
+    p.add_argument("--visible", metavar="APPS", help="comma-separated apps deployed on this server; only these show on the launcher")
     args = p.parse_args(argv)
 
     db = new_session()
@@ -32,6 +33,13 @@ def main(argv: list[str] | None = None) -> int:
         added = ensure_apps(db)
         if added:
             print(f"Registered {added} application(s).")
+        if args.visible is not None:
+            wanted = {a.strip() for a in args.visible.split(",") if a.strip()}
+            for app in db.scalars(select(Application)):
+                app.visible = app.slug in wanted
+            db.commit()
+            invalidate()
+            print(f"Launcher shows: {', '.join(sorted(wanted)) or 'no applications'}.")
         users = db.scalar(select(func.count()).select_from(User)) or 0
         admin = db.scalar(select(User).where(User.username == ADMIN))
 

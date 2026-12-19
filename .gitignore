@@ -38,3 +38,5 @@ e2e-output/
 .DS_Store
 .idea/
 .vscode/
+deploy/env/
+deploy/secrets/
