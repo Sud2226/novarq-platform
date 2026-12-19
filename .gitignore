@@ -1,0 +1,40 @@
+# Secrets and local environment files: never commit these
+.env
+.env.*
+!.env.example
+!**/.env.example
+deploy/.env
+*.pem
+*.key
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# Node / Next.js / Vite
+node_modules/
+.next/
+dist/
+out/
+*.tsbuildinfo
+.expo/
+
+# Local data, databases and dumps
+*.db
+*.sqlite3
+*.rdb
+backups/
+var/
+storage/
+e2e-output/
+
+# Editors and OS
+.DS_Store
+.idea/
+.vscode/
