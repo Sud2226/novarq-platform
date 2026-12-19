@@ -55,6 +55,13 @@ def test_read_only_access_blocks_writes_at_the_gateway(client):
     assert verify(client, "/timemachine/api/reels/1", method="DELETE").status_code == 403
 
 
+def test_apps_with_their_own_viewer_role_get_read_only_writes_and_decide_themselves(client):
+    make_user("asha", grants={"insight": "read_only"})
+    login(client, "asha")
+    r = verify(client, "/insight/api/auth/platform", method="POST")
+    assert r.status_code == 200 and r.headers["x-platform-app-role"] == "read_only"
+
+
 def test_no_grant_means_403_for_api_and_a_redirect_for_pages(client):
     make_user("asha", grants={"insight": "standard"})
     login(client, "asha")

@@ -5,6 +5,7 @@ from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
+from . import platform
 from .db import get_db
 from .models import AuditLog, User
 from .security import decode_token
@@ -13,7 +14,9 @@ bearer = HTTPBearer(auto_error=False)
 
 
 def get_current_user(
-    creds: HTTPAuthorizationCredentials | None = Depends(bearer), db: Session = Depends(get_db)
+    request: Request,
+    creds: HTTPAuthorizationCredentials | None = Depends(bearer),
+    db: Session = Depends(get_db),
 ) -> User:
     if creds is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not authenticated")
@@ -23,6 +26,9 @@ def get_current_user(
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid or expired token")
     user = db.get(User, payload.get("sub"))
     if not user or not user.is_active or user.org_id != payload.get("org") or user.token_version != payload.get("tv"):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Session is no longer valid")
+    if platform.enabled() and user.platform_subject != platform.identity(request).user_id:
+        # Behind the platform, the Insight token must belong to the person whose platform session sent it.
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Session is no longer valid")
     return user
 

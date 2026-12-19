@@ -4,6 +4,9 @@
 # Only Caddy publishes ports (80/443). Everything else is on the private network.
 # Time Machine keeps the Docker volumes it already had (timemachine_*), so its data carries over as is.
 # Memory and CPU caps follow docs/architecture.md; re-tune them from `docker stats` once real traffic runs.
+#
+# The four other apps sit behind Compose profiles named after them. `deploy/update.sh <app>` turns one on
+# (adds it to COMPOSE_PROFILES in deploy/.env, creates its secrets) and starts it; nothing else is touched.
 name: novarq
 
 x-logging: &logging
@@ -42,8 +45,8 @@ services:
     environment:
       PLATFORM_DOMAIN: ${PLATFORM_DOMAIN:?run deploy/install.sh}
     volumes:
-      - ../infrastructure/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
-      - ../infrastructure/caddy/sites:/etc/caddy/sites:ro
+      # The folder, not the file: a `git pull` replaces Caddyfile, and a single-file mount would keep the old one.
+      - ../infrastructure/caddy:/etc/caddy:ro
       - caddy_data:/data
       - caddy_config:/config
     depends_on: [identity, platform-shell]
@@ -175,8 +178,38 @@ services:
     cpus: 0.5
     logging: *logging
 
+  # ------------------------------------------------------------------ NOVARQ Insight (profile: insight)
+  insight-app:
+    profiles: [insight]
+    image: novarq/insight:${INSIGHT_TAG:-latest}
+    build:
+      context: ../apps/novarq-insight
+      args:
+        VITE_BASE_PATH: /insight/
+        VITE_API_URL: /insight
+        VITE_PLATFORM_LOGIN: /login
+    restart: unless-stopped
+    environment:
+      NOVARQ_ENVIRONMENT: production
+      NOVARQ_DATABASE_URL: postgresql+psycopg://insight:${INSIGHT_DB_PASSWORD}@postgres:5432/insight
+      # Also derives the key that encrypts saved connector credentials: never change it once set.
+      NOVARQ_SECRET_KEY: ${INSIGHT_SECRET_KEY:-}
+      NOVARQ_SEED_DEMO: "false"
+      NOVARQ_MAX_UPLOAD_MB: "50"
+      NOVARQ_CORS_ORIGINS: ""
+      NOVARQ_PLATFORM_APP: insight
+      NOVARQ_PLATFORM_JWKS_URL: http://identity:8000/auth/jwks
+      FORWARDED_ALLOW_IPS: "*"  # only Caddy can reach this container; trust its X-Forwarded-For
+    volumes: [insight_storage:/data/storage]
+    depends_on:
+      postgres: { condition: service_healthy }
+    mem_limit: 1536m
+    cpus: 1.0
+    logging: *logging
+
 volumes:
   pgdata: {}
+  insight_storage: {}
   # Certificates: reuse Time Machine's, so this server's certificate isn't requested again.
   caddy_data: { external: true, name: timemachine_caddy_data }
   caddy_config: {}

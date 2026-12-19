@@ -86,6 +86,8 @@ class User(TimestampMixin, Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     token_version: Mapped[int] = mapped_column(Integer, default=0)  # bump to revoke sessions
     last_login_at: Mapped[datetime | None] = mapped_column(TS, nullable=True)
+    # Set for people who sign in through the NOVARQ platform: their platform user id.
+    platform_subject: Mapped[str | None] = mapped_column(String(64), unique=True, nullable=True)
 
     role: Mapped[Role] = relationship(lazy="joined")
     organization: Mapped[Organization] = relationship(lazy="joined")

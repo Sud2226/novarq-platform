@@ -38,7 +38,7 @@ export const NAV = [
 export function Logo({ dark = true }: { dark?: boolean }) {
   return (
     <div className="flex items-center gap-2.5">
-      <img src="/logo.svg" alt="" className="size-8" />
+      <img src={`${import.meta.env.BASE_URL}logo.svg`} alt="" className="size-8" />
       <div className="leading-tight">
         <div className={cn("text-[15px] font-bold tracking-[0.14em]", dark ? "text-white" : "text-navy-900")}>NOVARQ</div>
         <div className={cn("text-[10px] font-semibold tracking-[0.32em]", dark ? "text-brand-500" : "text-brand-600")}>INSIGHT</div>

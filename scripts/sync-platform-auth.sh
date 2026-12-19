@@ -8,6 +8,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SRC="$ROOT/packages/platform-auth-py/novarq_platform_auth/__init__.py"
 TARGETS=(
   "$ROOT/apps/time-machine-india/backend/app/platform_auth.py"
+  "$ROOT/apps/novarq-insight/backend/app/platform_auth.py"
 )
 status=0
 for t in "${TARGETS[@]}"; do

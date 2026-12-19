@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { api, tokenStore } from "./api";
+import { ApiError, ON_PLATFORM, api, goToPlatformLogin, tokenStore } from "./api";
 import type { User } from "./types";
 
 type AuthCtx = {
@@ -21,6 +21,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient();
 
   const refresh = useCallback(async () => {
+    if (ON_PLATFORM && !tokenStore.get()) {
+      // Behind the platform: swap the gateway's pass for an Insight session. No pass means the platform
+      // session ended, so go back to the platform's sign-in.
+      try {
+        const r = await api<{ access_token: string; user: User }>("/api/auth/platform", { method: "POST" });
+        tokenStore.set(r.access_token);
+        setUser(r.user);
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 401) {
+          goToPlatformLogin();
+          return;
+        }
+        setUser(null);
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
     if (!tokenStore.get()) {
       setUser(null);
       setLoading(false);
@@ -38,8 +56,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     refresh();
     const onLogout = () => {
-      setUser(null);
       qc.clear();
+      if (ON_PLATFORM) {
+        // The Insight token expired or was revoked: get a new one if the platform session is still good.
+        setLoading(true);
+        refresh();
+        return;
+      }
+      setUser(null);
     };
     window.addEventListener("novarq:logout", onLogout);
     return () => window.removeEventListener("novarq:logout", onLogout);
@@ -59,6 +83,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     register: async (body) => handle(await api("/api/auth/register", { body })),
     logout: () => {
       tokenStore.clear();
+      if (ON_PLATFORM) {
+        window.location.assign("/logout"); // signs out of the whole platform
+        return;
+      }
       qc.clear();
       setUser(null);
     },

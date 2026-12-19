@@ -6,6 +6,7 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from .. import platform
 from ..db import get_db
 from ..deps import audit, get_current_user
 from ..models import Organization, Role, User, Workspace
@@ -55,7 +56,7 @@ def _slug(db: Session, name: str) -> str:
     return slug
 
 
-def create_organization(db: Session, org_name: str, full_name: str, email: str, password: str) -> User:
+def _create_org_with_roles(db: Session, org_name: str) -> tuple[Organization, dict[str, Role]]:
     org = Organization(name=org_name, slug=_slug(db, org_name))
     db.add(org)
     db.flush()
@@ -66,14 +67,25 @@ def create_organization(db: Session, org_name: str, full_name: str, email: str, 
         roles[name] = r
     db.add(Workspace(org_id=org.id, name="Main workspace", is_default=True))
     db.flush()
+    return org, roles
+
+
+def create_organization(db: Session, org_name: str, full_name: str, email: str, password: str) -> User:
+    org, roles = _create_org_with_roles(db, org_name)
     user = User(org_id=org.id, email=email.lower(), full_name=full_name, password_hash=hash_password(password), role_id=roles["Owner"].id)
     db.add(user)
     db.flush()
     return user
 
 
+def _native_sign_in_allowed() -> None:
+    if platform.enabled():
+        raise HTTPException(404, "Sign in through the NOVARQ platform")
+
+
 @router.post("/register", status_code=201)
 def register(body: RegisterIn, request: Request, db: Session = Depends(get_db)):
+    _native_sign_in_allowed()
     if db.scalar(select(User.id).where(User.email == body.email.lower())):
         raise HTTPException(409, "An account with this email already exists")
     user = create_organization(db, body.organization_name, body.full_name, body.email, body.password)
@@ -85,6 +97,7 @@ def register(body: RegisterIn, request: Request, db: Session = Depends(get_db)):
 
 @router.post("/login")
 def login(body: LoginIn, request: Request, db: Session = Depends(get_db)):
+    _native_sign_in_allowed()
     user = db.scalar(select(User).where(User.email == body.email.lower()))
     if not user or not verify_password(body.password, user.password_hash):
         raise HTTPException(401, "Incorrect email or password")
@@ -94,6 +107,48 @@ def login(body: LoginIn, request: Request, db: Session = Depends(get_db)):
     audit(db, user, "user.login", "user", user.id, {}, request)
     db.commit()
     return {"access_token": create_access_token(user.id, user.org_id, user.token_version), "token_type": "bearer", "user": user_out(user)}
+
+
+UNUSABLE_PASSWORD = "!platform"  # never matches: platform users have no Insight password
+
+
+@router.post("/platform")
+def platform_sign_in(request: Request, db: Session = Depends(get_db)):
+    """Exchange the platform gateway's pass for an Insight token (platform installs only).
+
+    Everyone on the platform shares one Insight organisation. The person's Insight role follows their access
+    level on the platform and is refreshed at every sign-in.
+    """
+    if not platform.enabled():
+        raise HTTPException(404, "Not found")
+    ident = platform.identity(request)
+    org = db.scalar(select(Organization).order_by(Organization.created_at, Organization.id).limit(1))
+    if org is None:
+        org, _ = _create_org_with_roles(db, platform.get_settings().platform_org_name)
+    role = db.scalar(select(Role).where(Role.org_id == org.id, Role.name == platform.role_for(ident)))
+    user = db.scalar(select(User).where(User.platform_subject == ident.user_id))
+    if user is None:
+        email = (ident.email or "").lower()
+        if not email or db.scalar(select(User.id).where(User.email == email)):
+            email = f"{ident.username or ident.user_id}@novarq-platform.invalid".lower()
+        user = User(org_id=org.id, email=email, full_name=ident.name or ident.username, role_id=role.id,
+                    password_hash=UNUSABLE_PASSWORD, platform_subject=ident.user_id)
+        db.add(user)
+        db.flush()
+        audit(db, user, "user.created", "user", user.id, {"via": "platform", "role": role.name}, request)
+    elif not user.is_active:
+        raise HTTPException(403, "This account is deactivated in Insight")
+    else:
+        if user.role_id != role.id:
+            audit(db, user, "user.role_changed", "user", user.id, {"via": "platform", "role": role.name}, request)
+        user.role_id = role.id
+        user.full_name = ident.name or user.full_name
+    user.last_login_at = datetime.now(timezone.utc)
+    audit(db, user, "user.login", "user", user.id, {"via": "platform"}, request)
+    db.commit()
+    db.refresh(user)
+    return {"access_token": create_access_token(user.id, user.org_id, user.token_version), "token_type": "bearer",
+            "user": user_out(user)}
 
 
 @router.get("/me")

@@ -131,3 +131,20 @@ def test_several_public_addresses_are_accepted_as_origins(client, monkeypatch):
     for origin, code in (("https://srv2290730.hstgr.cloud", 200), ("https://novarq-ai.tech", 200), ("https://evil.example", 403)):
         r = client.post("/auth/login", json={"username": "asha", "password": PASSWORD}, headers={"Origin": origin})
         assert r.status_code == code, origin
+
+
+def test_bootstrap_show_and_hide_change_one_app_at_a_time(client, capsys):
+    from app import bootstrap, registry
+    from app.db import new_session
+
+    assert bootstrap.main(["--visible", "timemachine"]) == 0
+    assert bootstrap.main(["--show", "insight"]) == 0
+    db = new_session()
+    try:
+        shown = {a["slug"] for a in registry.all_apps(db) if a["visible"]}
+    finally:
+        db.close()
+    assert shown == {"timemachine", "insight"}
+    assert bootstrap.main(["--hide", "timemachine"]) == 0
+    assert bootstrap.main(["--show", "nosuchapp"]) == 2
+    assert "Launcher shows: insight." in capsys.readouterr().out

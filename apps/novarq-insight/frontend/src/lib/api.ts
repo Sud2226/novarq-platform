@@ -1,6 +1,20 @@
 const BASE = import.meta.env.VITE_API_URL || "";
 const TOKEN_KEY = "novarq.token";
 
+/** Set at build time when Insight runs behind the NOVARQ platform: its sign-in page (e.g. "/login"). */
+export const PLATFORM_LOGIN: string = import.meta.env.VITE_PLATFORM_LOGIN || "";
+export const ON_PLATFORM = PLATFORM_LOGIN !== "";
+
+/** Leave Insight for the platform's sign-in page, coming back to this page afterwards. */
+export function goToPlatformLogin(): void {
+  const next = window.location.pathname + window.location.search;
+  window.location.assign(`${PLATFORM_LOGIN}?next=${encodeURIComponent(next)}`);
+}
+
+// On the platform the token lives only in memory: every page load gets a fresh one from the platform sign-in,
+// and nothing is left in localStorage, which all apps on the one domain share.
+let memoryToken: string | null = null;
+
 export class ApiError extends Error {
   status: number;
   constructor(status: number, message: string) {
@@ -9,11 +23,21 @@ export class ApiError extends Error {
   }
 }
 
-export const tokenStore = {
-  get: () => localStorage.getItem(TOKEN_KEY),
-  set: (t: string) => localStorage.setItem(TOKEN_KEY, t),
-  clear: () => localStorage.removeItem(TOKEN_KEY),
-};
+export const tokenStore = ON_PLATFORM
+  ? {
+      get: () => memoryToken,
+      set: (t: string) => {
+        memoryToken = t;
+      },
+      clear: () => {
+        memoryToken = null;
+      },
+    }
+  : {
+      get: () => localStorage.getItem(TOKEN_KEY),
+      set: (t: string) => localStorage.setItem(TOKEN_KEY, t),
+      clear: () => localStorage.removeItem(TOKEN_KEY),
+    };
 
 async function parseError(res: Response): Promise<ApiError> {
   let msg = `Request failed (${res.status})`;

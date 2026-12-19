@@ -20,6 +20,12 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173,http://localhost:3000,http://localhost:8080"
     rate_limit_per_minute: int = 600
     seed_demo: bool = False
+    # NOVARQ platform: set NOVARQ_PLATFORM_APP=insight when this app runs behind the platform gateway.
+    # Sign-in then happens on the platform; standalone installs leave it empty.
+    platform_app: str = ""
+    platform_jwks_url: str = "http://identity:8000/auth/jwks"
+    platform_issuer: str = "novarq-platform"
+    platform_org_name: str = "NOVARQ"
 
 
 @lru_cache

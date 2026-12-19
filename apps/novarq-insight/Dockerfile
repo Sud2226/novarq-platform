@@ -4,6 +4,11 @@ WORKDIR /web
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY frontend/ ./
+# Empty for a standalone install. The NOVARQ platform builds with /insight/, /insight and /login.
+ARG VITE_BASE_PATH=/
+ARG VITE_API_URL=
+ARG VITE_PLATFORM_LOGIN=
+ENV VITE_BASE_PATH=$VITE_BASE_PATH VITE_API_URL=$VITE_API_URL VITE_PLATFORM_LOGIN=$VITE_PLATFORM_LOGIN
 RUN npm run build
 
 # ---- API + static frontend in one lean image

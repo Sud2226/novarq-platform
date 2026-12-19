@@ -2,6 +2,7 @@
 
     python -m app.bootstrap                 # add missing apps; create `admin` if there are no users yet
     python -m app.bootstrap --reset-admin   # break-glass: new one-time password for `admin`, ends its sessions
+    python -m app.bootstrap --show insight  # put a newly deployed app on the launcher (--hide takes it off)
 
 The password is printed once, to this terminal only. It is never logged or stored in plain text,
 and it must be changed at first sign-in.
@@ -26,6 +27,8 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--reset-admin", action="store_true", help="issue a new one-time password for the admin account")
     p.add_argument("--visible", metavar="APPS", help="comma-separated apps deployed on this server; only these show on the launcher")
+    p.add_argument("--show", metavar="APP", action="append", default=[], help="show this app on the launcher too")
+    p.add_argument("--hide", metavar="APP", action="append", default=[], help="take this app off the launcher")
     args = p.parse_args(argv)
 
     db = new_session()
@@ -40,6 +43,18 @@ def main(argv: list[str] | None = None) -> int:
             db.commit()
             invalidate()
             print(f"Launcher shows: {', '.join(sorted(wanted)) or 'no applications'}.")
+        if args.show or args.hide:
+            known = set(db.scalars(select(Application.slug)))
+            unknown = sorted(set(args.show + args.hide) - known)
+            if unknown:
+                print(f"Unknown application(s): {', '.join(unknown)}", file=sys.stderr)
+                return 2
+            for app in db.scalars(select(Application).where(Application.slug.in_(args.show + args.hide))):
+                app.visible = app.slug in args.show
+            db.commit()
+            invalidate()
+            shown = sorted(db.scalars(select(Application.slug).where(Application.visible.is_(True))))
+            print(f"Launcher shows: {', '.join(shown) or 'no applications'}.")
         users = db.scalar(select(func.count()).select_from(User)) or 0
         admin = db.scalar(select(User).where(User.username == ADMIN))
 

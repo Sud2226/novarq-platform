@@ -19,6 +19,9 @@ from ..sessions import aware
 
 router = APIRouter(prefix="/auth", tags=["gateway"])
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+# Apps with a read-only role of their own, which they enforce from the pass (Insight's Viewer can still run an
+# export, which is a POST). For every other app the gateway itself lets read-only users send only reads.
+APPS_WITH_OWN_READ_ONLY_ROLE = {"insight", "dataforge", "leadpilot", "workforce"}
 NO_STORE = {"Cache-Control": "no-store"}
 
 
@@ -71,7 +74,7 @@ def verify(request: Request, db: Session = Depends(get_db)) -> Response:
     if app["maintenance"] and level != "admin":
         return _deny(api, 503, app["maintenance_message"] or "This application is under maintenance",
                      f"/?maintenance={app['slug']}")
-    if level == "read_only" and method not in SAFE_METHODS:
+    if level == "read_only" and method not in SAFE_METHODS and app["slug"] not in APPS_WITH_OWN_READ_ONLY_ROLE:
         return JSONResponse({"detail": "Read-only access"}, status_code=403, headers=NO_STORE)
 
     if not api and method == "GET":
