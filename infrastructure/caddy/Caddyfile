@@ -1,0 +1,187 @@
+# NOVARQ platform edge. One Caddy owns ports 80/443, gets certificates itself, and routes by path.
+#
+# Rules (see docs/architecture/route-map.md):
+#   * Every app path goes through `import gate` (the platform session check) except the few public ones
+#     marked below. The gate adds a signed, 60-second pass for that one app.
+#   * Next.js apps keep their prefix (they are built with basePath); FastAPI apps get it stripped.
+#   * Browsers can never send X-Platform-* headers, and app backends never see the platform cookie.
+#   * Upstream names are Docker Compose service names on the internal network; nothing else is published.
+#
+# Environment: PLATFORM_DOMAIN (e.g. novarq-ai.tech). Extra sites (such as Time Machine's current
+# address during the move) are dropped into sites/*.caddy and picked up by the import at the end.
+
+(headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+}
+
+(gate) {
+	forward_auth identity:8000 {
+		uri /auth/verify
+		# Caddy runs `uri strip_prefix` before forward_auth whatever the order in the file, so send the
+		# original URI: the identity service needs the app prefix to know which app is being opened.
+		header_up X-Forwarded-Uri {http.request.orig_uri}
+		copy_headers X-Platform-User X-Platform-User-Id X-Platform-App-Role X-Platform-Assertion
+	}
+}
+
+# reverse_proxy to an app: pass the browser's IP, and remove the platform session cookie.
+(app) {
+	reverse_proxy {args[0]} {
+		header_up X-Real-IP {remote_host}
+		header_up Cookie "__Host-nvq_session=[^;]*(;\s*|$)" ""
+	}
+}
+
+{$PLATFORM_DOMAIN} {
+	import headers
+	encode zstd gzip
+
+	request_header -X-Platform-User
+	request_header -X-Platform-User-Id
+	request_header -X-Platform-App-Role
+	request_header -X-Platform-Assertion
+
+	@lp_api path /leadpilot/api/*
+	@lp path /leadpilot/*
+	@insight path /insight/*
+	@dataforge path /dataforge/*
+	@wf_hooks path /workforce/api/v1/hooks/*
+	@wf_apikey {
+		path /workforce/api/*
+		header X-API-Key *
+	}
+	@wf_api path /workforce/api/* /workforce/docs /workforce/openapi.json
+	@wf path /workforce/*
+	@tm_public path /timemachine/media/* /timemachine/api/instagram/callback
+	@tm_api path /timemachine/api/*
+	@tm path /timemachine/*
+
+	route {
+		# The gateway check is for Caddy only.
+		respond /auth/verify 404
+		# Bare /api belongs to no app.
+		respond /api/* 404
+		# /insight -> /insight/ and so on, so every app sees its own prefix.
+		redir /leadpilot /leadpilot/ 308
+		redir /insight /insight/ 308
+		redir /dataforge /dataforge/ 308
+		redir /workforce /workforce/ 308
+		redir /timemachine /timemachine/ 308
+
+		handle /auth/* {
+			request_body {
+				max_size 64KB
+			}
+			reverse_proxy identity:8000 {
+				header_up X-Real-IP {remote_host}
+			}
+		}
+
+		# ---- LeadPilot AI (Next.js + FastAPI)
+		handle @lp_api {
+			request_body {
+				max_size 2MB
+			}
+			import gate
+			uri strip_prefix /leadpilot
+			import app leadpilot-api:8000
+		}
+		handle @lp {
+			import gate
+			import app leadpilot-web:3000
+		}
+
+		# ---- NOVARQ Insight (FastAPI serves API + SPA)
+		handle @insight {
+			request_body {
+				max_size 50MB
+			}
+			import gate
+			uri strip_prefix /insight
+			import app insight-app:8000
+		}
+
+		# ---- NOVARQ DataForge (FastAPI serves API + SPA)
+		handle @dataforge {
+			request_body {
+				max_size 200MB
+			}
+			import gate
+			uri strip_prefix /dataforge
+			import app dataforge-app:8000
+		}
+
+		# ---- NOVARQ AI Workforce (Next.js + FastAPI)
+		handle @wf_hooks {
+			# Public: the secret token in the URL is the credential. The app rate-limits it.
+			request_body {
+				max_size 1MB
+			}
+			uri strip_prefix /workforce
+			import app workforce-api:8000
+		}
+		handle @wf_apikey {
+			# Machine clients with an X-API-Key: the app checks the key and its scopes.
+			request_body {
+				max_size 25MB
+			}
+			uri strip_prefix /workforce
+			import app workforce-api:8000
+		}
+		handle @wf_api {
+			request_body {
+				max_size 25MB
+			}
+			import gate
+			uri strip_prefix /workforce
+			import app workforce-api:8000
+		}
+		handle @wf {
+			import gate
+			import app workforce-web:3000
+		}
+
+		# ---- Time Machine India (Next.js + FastAPI)
+		handle @tm_public {
+			# Public: Instagram downloads rendered reels from here, and Meta redirects to the callback.
+			uri strip_prefix /timemachine
+			reverse_proxy tm-api:8000 {
+				header_up X-Real-IP {remote_host}
+				header_up Cookie "__Host-nvq_session=[^;]*(;\s*|$)" ""
+				flush_interval -1
+			}
+		}
+		handle @tm_api {
+			request_body {
+				max_size 200MB
+			}
+			import gate
+			uri strip_prefix /timemachine
+			import app tm-api:8000
+		}
+		handle @tm {
+			import gate
+			import app tm-web:3000
+		}
+
+		# ---- Platform shell: launcher, sign-in, account and admin pages
+		handle {
+			reverse_proxy platform-shell:3000 {
+				header_up X-Real-IP {remote_host}
+			}
+		}
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}
+
+import sites/*.caddy
