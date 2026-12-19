@@ -71,7 +71,17 @@ set_env() { if grep -qE "^$1=" "$ENV_FILE"; then sed -i "s|^$1=.*|$1=$2|" "$ENV_
 if [ -n "$EXTRA_DOMAIN" ]; then
   set_env PLATFORM_DOMAIN "$EXTRA_DOMAIN, $HOST"
   set_env PUBLIC_ORIGINS "https://$EXTRA_DOMAIN,https://$HOST"
+  case "$EXTRA_DOMAIN" in
+    www.*) ;;
+    *)
+      # www.<domain> sends visitors to the bare domain, so the sign-in cookie lives on one name.
+      mkdir -p "$ROOT/infrastructure/caddy/sites"
+      printf 'www.%s {\n\tredir https://%s{uri} 308\n}\n' "$EXTRA_DOMAIN" "$EXTRA_DOMAIN" \
+        > "$ROOT/infrastructure/caddy/sites/www.caddy"
+      ;;
+  esac
 fi
+mkdir -p "$ROOT/infrastructure/caddy/sites"
 
 mkdir -p "$DEPLOY/env"
 if [ ! -f "$DEPLOY/env/timemachine.env" ]; then

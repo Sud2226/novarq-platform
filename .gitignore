@@ -40,3 +40,4 @@ e2e-output/
 .vscode/
 deploy/env/
 deploy/secrets/
+infrastructure/caddy/sites/*.caddy
