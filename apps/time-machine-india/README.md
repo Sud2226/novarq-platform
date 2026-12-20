@@ -11,7 +11,7 @@ A working studio that researches, scripts, illustrates, animates, scores, render
 |---|---|---|
 | Research database 2000–2017 | ✅ 16 verified facts with source URLs + 24 unverified leads; add/check/verify/reject in the UI | built-in; optional LLM proposals |
 | Source checking | ✅ fetches each source URL and checks the claim's key terms appear | built-in |
-| Script generation | ✅ hook → time transition → 4–6 memories → emotional beat → engagement → end card | Anthropic or OpenAI; offline template writer when no key |
+| Script generation | ✅ hook → time transition → 4–6 memories → emotional beat → engagement → end card | Anthropic, OpenAI or xAI; offline template writer when no key |
 | Authenticity guard | ✅ scripts can only cite **verified** facts; every number/year must appear in the cited fact; restricted products blocked; near-duplicates rejected | enforced in code |
 | Storyboard | ✅ per-scene palette, camera move, transition, typography, AI image prompt | built-in |
 | Scene images | ✅ OpenAI Images (`gpt-image-2`) when keyed; otherwise original procedural illustrations (no logos, no characters) | OpenAI / built-in |
@@ -28,8 +28,13 @@ A working studio that researches, scripts, illustrates, animates, scores, render
 
 A demo reel (S02 · *The Mobile Phone Evolution* · Part 1, *Nokia and keypad phones*) was rendered end-to-end with the built-in engines; see the tests and `docs/TESTING.md`.
 
+### Provider integration status
+- **xAI text provider:** integrated into the existing JSON LLM adapter for research proposals and script/caption generation. Configure `XAI_API_KEY`, `XAI_CHAT_MODEL` and `LLM_PROVIDER=xai` (or leave provider on `auto` to use xAI when no higher-priority provider key is configured).
+- **xAI video adapter:** the server-side SDK adapter can request a Grok Imagine Video clip and download it to durable local storage. It is not yet connected to the storyboard/image/render stages; the production reel pipeline still uses its deterministic OpenCV/FFmpeg motion renderer. Do not treat it as end-to-end video generation in the studio yet.
+
 ### Not built yet (deliberately not faked)
-- **Third-party AI video generation** (e.g. image-to-video models). Motion is produced by the built-in camera/transition engine. The hook point is `services/providers/images.py` + `services/render.py` if you want to add one.
+- **Storyboard generation by an LLM:** the storyboard remains deterministic and rule-based; xAI is used by the existing research/script JSON flows.
+- **Third-party AI video in the reel pipeline:** provider adapter exists, but per-scene orchestration, async job tracking, clip composition, cost controls and pipeline tests remain before it can replace the local renderer.
 - **Instagram API with Facebook Login** (Page-linked accounts). Only the Instagram Login variant is implemented; it supports Business and Creator accounts.
 - Separate screens for Voiceover Studio / Video Editor / Image Generator: in the MVP these live inside the **Reel Studio** (per-stage re-run, script editor, storyboard, music picker).
 
@@ -72,7 +77,7 @@ backend/app
   routers/       system · research · series · reels · publishing · analytics
   services/      scriptwriter · storyboard · pipeline · render · audio · art/procedural
                  instagram · publisher · scheduler · approvals · insights · research
-  services/providers/  llm · images · tts
+  services/providers/  llm · images · tts · xai_video
   seed/          facts.json (sourced) · series.json
   assets/fonts/  Anton, Montserrat, Anonymous Pro (SIL OFL)
 backend/tests    pytest suite (mocked Instagram Graph API + real render)
