@@ -145,6 +145,8 @@ def provider_status(s: Settings | None = None) -> dict:
         warnings.append("No public media URL: Instagram cannot fetch rendered videos until S3 or PUBLIC_MEDIA_BASE_URL is set.")
     if llm == "offline":
         warnings.append("No LLM key: scripts use the offline template writer (verified facts only, less varied).")
+    if llm == "xai" and not s.xai_api_key:
+        warnings.append("XAI is selected but XAI_API_KEY is not configured.")
     if img == "procedural":
         warnings.append("No image API key: scenes use the built-in procedural illustrator.")
     if tts == "none":
