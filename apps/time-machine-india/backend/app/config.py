@@ -18,46 +18,52 @@ class Settings(BaseSettings):
 
     # --- App ---------------------------------------------------------------
     app_env: str = "development"
-    app_secret_key: str = ""  # REQUIRED in production: encrypts OAuth tokens and the Meta app secret at rest
-    app_secret_key_previous: str = ""  # set only while rotating APP_SECRET_KEY (old value; decrypt-only)
-    studio_api_token: str = ""  # Bearer token for the studio API. Empty = auth disabled (dev only)
+    app_secret_key: str = ""
+    app_secret_key_previous: str = ""
+    studio_api_token: str = ""
     database_url: str = f"sqlite:///{BACKEND_DIR / 'data' / 'timemachine.db'}"
-    redis_url: str = ""  # Empty = background jobs run in-process threads (dev mode)
+    redis_url: str = ""
     web_origin: str = "http://localhost:3000"
-    api_public_url: str = "http://localhost:8000"  # where Instagram redirects back to
+    api_public_url: str = "http://localhost:8000"
     timezone: str = "Asia/Kolkata"
 
     # --- NOVARQ platform (empty = standalone, as before) -------------------
-    # Path the studio is served under on the platform's domain, e.g. /timemachine.
     app_base_path: str = ""
-    # Set to "timemachine" to accept the platform gateway's signed pass instead of the studio token.
     platform_app: str = ""
     platform_jwks_url: str = "http://identity:8000/auth/jwks"
     platform_issuer: str = "novarq-platform"
 
     # --- Storage -----------------------------------------------------------
     media_root: str = str(BACKEND_DIR / "data" / "media")
-    # Public HTTPS base that serves MEDIA_ROOT (e.g. a CDN or tunnel). Instagram must be able to cURL it.
     public_media_base_url: str = ""
     s3_bucket: str = ""
     s3_region: str = "ap-south-1"
-    s3_endpoint_url: str = ""  # for MinIO / R2 / other S3-compatible stores
+    s3_endpoint_url: str = ""
     s3_access_key_id: str = ""
     s3_secret_access_key: str = ""
     s3_presign_seconds: int = 6 * 3600
 
     # --- LLM (research + scripts) -----------------------------------------
-    llm_provider: str = "auto"  # auto | anthropic | openai | offline
+    llm_provider: str = "auto"  # auto | anthropic | openai | xai | offline
     anthropic_api_key: str = ""
     anthropic_model: str = "claude-sonnet-5-5"
     openai_api_key: str = ""
     openai_text_model: str = "gpt-5.6"
+    xai_api_key: str = ""
+    xai_chat_model: str = "grok-4.7"
 
     # --- Images -----------------------------------------------------------
     image_provider: str = "auto"  # auto | openai | procedural
     openai_image_model: str = "gpt-image-2"
     openai_image_size: str = "1024x1536"
     openai_image_quality: str = "medium"
+
+    # --- Video generation (optional; provider adapter, not yet a render-stage replacement) ---
+    video_provider: str = "none"  # none | xai
+    xai_video_model: str = "grok-imagine-video-1.5"
+    xai_video_resolution: str = "720p"
+    xai_video_aspect_ratio: str = "9:16"
+    xai_video_max_duration_seconds: int = 10
 
     # --- Voice ------------------------------------------------------------
     tts_provider: str = "auto"  # auto | elevenlabs | openai | none
@@ -75,7 +81,7 @@ class Settings(BaseSettings):
     instagram_scopes: str = (
         "instagram_business_basic,instagram_business_content_publish,instagram_business_manage_insights"
     )
-    instagram_daily_post_cap: int = 50  # app-side cap; Meta's live quota is also checked before publishing
+    instagram_daily_post_cap: int = 50
     instagram_container_poll_seconds: int = 10
     instagram_container_timeout_seconds: int = 900
     instagram_media_metrics: str = "views,reach,likes,comments,shares,saved,total_interactions"
@@ -93,7 +99,6 @@ class Settings(BaseSettings):
     def instagram_redirect_uri(self) -> str:
         return f"{self.api_public_url.rstrip('/')}/api/instagram/callback"
 
-    # ---- resolved engines --------------------------------------------------
     def resolved_llm(self) -> str:
         if self.llm_provider != "auto":
             return self.llm_provider
@@ -101,6 +106,8 @@ class Settings(BaseSettings):
             return "anthropic"
         if self.openai_api_key:
             return "openai"
+        if self.xai_api_key:
+            return "xai"
         return "offline"
 
     def resolved_images(self) -> str:
@@ -124,7 +131,7 @@ def get_settings() -> Settings:
 
 
 def provider_status(s: Settings | None = None) -> dict:
-    """Honest report of what is and isn't configured. Shown in the Settings screen."""
+    """Honest report of configured integrations and active pipeline engines."""
     s = s or get_settings()
     llm, img, tts = s.resolved_llm(), s.resolved_images(), s.resolved_tts()
     warnings: list[str] = []
@@ -144,9 +151,18 @@ def provider_status(s: Settings | None = None) -> dict:
         warnings.append("No TTS key: reels render without voiceover (on-screen text + music).")
     if tts == "openai":
         warnings.append("OpenAI's /v1/audio/speech TTS models are scheduled to shut down on 6 Jan 2027; prefer ElevenLabs.")
+    if s.video_provider == "xai" and not s.xai_api_key:
+        warnings.append("XAI video is selected but XAI_API_KEY is not configured.")
+    llm_model = {"anthropic": s.anthropic_model, "openai": s.openai_text_model, "xai": s.xai_chat_model}.get(llm)
     return {
-        "llm": {"engine": llm, "model": s.anthropic_model if llm == "anthropic" else s.openai_text_model if llm == "openai" else None},
+        "llm": {"engine": llm, "model": llm_model},
         "images": {"engine": img, "model": s.openai_image_model if img == "openai" else None},
+        "video_generation": {
+            "provider": s.video_provider,
+            "configured": s.video_provider == "xai" and bool(s.xai_api_key),
+            "model": s.xai_video_model if s.video_provider == "xai" else None,
+            "note": "Provider adapter is available; existing deterministic FFmpeg/OpenCV render pipeline is unchanged.",
+        },
         "tts": {"engine": tts},
         "motion": {"engine": "builtin-camera", "note": "Ken Burns / parallax camera moves rendered locally with OpenCV."},
         "music": {"engine": "procedural-original", "note": "Original music synthesised per reel; licensed tracks can be uploaded."},
