@@ -1,4 +1,4 @@
-"""LLM adapter (Anthropic Messages API or OpenAI Chat Completions). Returns parsed JSON."""
+"""LLM adapter (Anthropic Messages, OpenAI Chat Completions, or xAI SDK). Returns parsed JSON."""
 from __future__ import annotations
 
 import json
@@ -25,13 +25,48 @@ def _extract_json(text: str) -> dict:
     start, end = text.find("{"), text.rfind("}")
     if start < 0 or end < 0:
         raise LLMError("model did not return JSON")
-    return json.loads(text[start:end + 1])
+    try:
+        value = json.loads(text[start:end + 1])
+    except json.JSONDecodeError as exc:
+        raise LLMError("model returned invalid JSON") from exc
+    if not isinstance(value, dict):
+        raise LLMError("model JSON response must be an object")
+    return value
 
 
 def engine_label() -> str:
     s = get_settings()
     e = s.resolved_llm()
-    return {"anthropic": f"anthropic:{s.anthropic_model}", "openai": f"openai:{s.openai_text_model}"}.get(e, "offline")
+    return {
+        "anthropic": f"anthropic:{s.anthropic_model}",
+        "openai": f"openai:{s.openai_text_model}",
+        "xai": f"xai:{s.xai_chat_model}",
+    }.get(e, "offline")
+
+
+def _xai_complete_json(system_prompt: str, user_prompt: str) -> dict:
+    """Use xAI's official Python SDK; credentials stay on the backend."""
+    s = get_settings()
+    if not s.xai_api_key:
+        raise LLMUnavailable("xAI is selected but XAI_API_KEY is not configured")
+    try:
+        from xai_sdk import Client
+        from xai_sdk.chat import system as xai_system, user as xai_user
+
+        client = Client(api_key=s.xai_api_key, timeout=180)
+        chat = client.chat.create(model=s.xai_chat_model)
+        chat.append(xai_system(system_prompt))
+        chat.append(xai_user(user_prompt))
+        response = chat.sample()
+        content = getattr(response, "content", None)
+        if not isinstance(content, str) or not content.strip():
+            raise LLMError("xAI returned an empty response")
+        return _extract_json(content)
+    except LLMError:
+        raise
+    except Exception as exc:
+        # Do not include provider response bodies or request headers: they may contain secrets.
+        raise LLMError(f"xAI request failed ({type(exc).__name__})") from exc
 
 
 def complete_json(system: str, user: str, max_tokens: int = 4000, client: httpx.Client | None = None) -> dict:
@@ -39,6 +74,8 @@ def complete_json(system: str, user: str, max_tokens: int = 4000, client: httpx.
     engine = s.resolved_llm()
     if engine == "offline":
         raise LLMUnavailable("No LLM provider configured")
+    if engine == "xai":
+        return _xai_complete_json(system, user)
     own = client is None
     client = client or httpx.Client(timeout=180)
     try:
@@ -50,7 +87,7 @@ def complete_json(system: str, user: str, max_tokens: int = 4000, client: httpx.
                       "messages": [{"role": "user", "content": user}]},
             )
             if r.status_code >= 400:
-                raise LLMError(f"Anthropic API {r.status_code}: {r.text[:400]}")
+                raise LLMError(f"Anthropic API {r.status_code}: provider rejected the request")
             parts = r.json().get("content", [])
             return _extract_json("".join(p.get("text", "") for p in parts if p.get("type") == "text"))
         if engine == "openai":
@@ -61,7 +98,7 @@ def complete_json(system: str, user: str, max_tokens: int = 4000, client: httpx.
                       "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]},
             )
             if r.status_code >= 400:
-                raise LLMError(f"OpenAI API {r.status_code}: {r.text[:400]}")
+                raise LLMError(f"OpenAI API {r.status_code}: provider rejected the request")
             return _extract_json(r.json()["choices"][0]["message"]["content"])
         raise LLMUnavailable(f"Unknown LLM provider '{engine}'")
     finally:
