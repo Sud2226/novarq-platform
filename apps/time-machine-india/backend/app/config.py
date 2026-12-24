@@ -73,13 +73,14 @@ class Settings(BaseSettings):
     openai_tts_model: str = "gpt-4o-mini-tts"
     openai_tts_voice: str = "coral"
 
-    # --- Instagram (Instagram API with Instagram Login) --------------------
+    # --- Instagram (Instagram API with Unified Login) ----------------------
     instagram_app_id: str = ""
     instagram_app_secret: str = ""
+    instagram_login_config_id: str = ""  # Unified Login configuration ID (config_id in the dashboard's Login URL)
     instagram_api_version: str = "v26.0"
-    instagram_graph_host: str = "https://graph.instagram.com"
+    instagram_graph_host: str = "https://graph.facebook.com"
     instagram_scopes: str = (
-        "instagram_business_basic,instagram_business_content_publish,instagram_business_manage_insights"
+        "instagram_basic,instagram_content_publish,instagram_manage_insights"
     )
     instagram_daily_post_cap: int = 50
     instagram_container_poll_seconds: int = 10
@@ -169,7 +170,7 @@ def provider_status(s: Settings | None = None) -> dict:
         "motion": {"engine": "builtin-camera", "note": "Ken Burns / parallax camera moves rendered locally with OpenCV."},
         "music": {"engine": "procedural-original", "note": "Original music synthesised per reel; licensed tracks can be uploaded."},
         "instagram": {
-            "configured": bool(s.instagram_app_id and s.instagram_app_secret and s.app_secret_key),
+            "configured": bool(s.instagram_app_id and s.instagram_app_secret and s.instagram_login_config_id and s.app_secret_key),
             "api_version": s.instagram_api_version,
             "redirect_uri": s.instagram_redirect_uri,
             "scopes": s.instagram_scopes.split(","),

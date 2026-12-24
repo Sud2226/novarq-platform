@@ -5,6 +5,7 @@ granted, or the integration as working, unless a Meta response confirmed it.
 """
 from __future__ import annotations
 
+import re
 import secrets
 from datetime import datetime, timedelta, timezone
 
@@ -17,8 +18,8 @@ from ..config import get_settings
 from ..models import InstagramAccount, IntegrationSetting, PublishJob, PublishStatus
 from ..security import TokenCryptoError, decrypt_token, encrypt_token
 from . import instagram as ig
-from .ig_config import (APP_ID_RE, PROVIDER, SCOPES, VERSION_RE, IGConfig, mask, normalise_base_url, redirect_uri_for,
-                        resolve)
+from .ig_config import (APP_ID_RE, PROVIDER, SCOPES, VERSION_RE, IGConfig, mask, normalise_base_url, parse_config_id,
+                        redirect_uri_for, resolve)
 
 STATUS_LABELS = {
     "not_configured": "Not configured",
@@ -66,6 +67,20 @@ def _validation(r: IntegrationSetting | None, cfg: IGConfig) -> dict:
 
 
 # ------------------------------------------------------------------ config
+_TOKEN_PREFIXES = ("EAA", "IGAA", "IGQ", "IGAB")
+_SECRET_RE = re.compile(r"^[0-9a-fA-F]{32}$")
+
+
+def secret_problem(secret: str) -> None:
+    """Meta app secrets are 32 hexadecimal characters. Catch the common mix-ups with a plain explanation."""
+    if secret.startswith(_TOKEN_PREFIXES) or len(secret) > 64:
+        raise ConfigError("That's an access token, not the App Secret. The App Secret is a 32-character code (0–9, a–f) in "
+                          "App Dashboard → App settings → Basic → App secret (click Show). Access tokens aren't needed here: the studio gets its own token when you connect the account.")
+    if not _SECRET_RE.match(secret):
+        raise ConfigError("The App Secret is exactly 32 characters, using only 0–9 and a–f. "
+                          "Copy it again from App settings → Basic → App secret (Show → copy).")
+
+
 def config_view(db: Session) -> dict:
     cfg, r = resolve(db), row(db)
     s = get_settings()
@@ -75,6 +90,7 @@ def config_view(db: Session) -> dict:
         "app_secret_configured": bool(cfg.app_secret),
         "app_secret_masked": mask(cfg.app_secret),
         "secret_error": cfg.secret_error,
+        "config_id": cfg.config_id,
         "api_version": cfg.api_version,
         "api_version_source": "database" if r and r.api_version else "environment",
         "public_base_url": cfg.public_base_url,
@@ -93,26 +109,29 @@ def config_view(db: Session) -> dict:
 
 
 def save_config(db: Session, *, app_id: str | None = None, app_secret: str | None = None, api_version: str | None = None,
-                public_base_url: str | None = None, clear_credentials: bool = False) -> dict:
+                public_base_url: str | None = None, config_id: str | None = None, clear_credentials: bool = False) -> dict:
     r = row(db, create=True)
     before = resolve(db)
     if clear_credentials:
-        r.app_id, r.app_secret_enc = "", ""
+        r.app_id, r.app_secret_enc, r.config_id = "", "", ""
     if app_id is not None or app_secret:
         new_id = (app_id if app_id is not None else r.app_id).strip()
         if not APP_ID_RE.match(new_id):
-            raise ConfigError("The Instagram App ID is a number (6–20 digits) from App Dashboard → Instagram → API setup with Instagram login.")
+            raise ConfigError("The App ID is a number (6–20 digits) from App Dashboard → App settings → Basic.")
         secret = (app_secret or "").strip()
         if not secret and not r.app_secret_enc:
-            raise ConfigError("Enter the Instagram App Secret as well. Database credentials are used only as a complete pair.")
+            raise ConfigError("Enter the App Secret as well. Database credentials are used only as a complete pair.")
         if secret:
-            if len(secret) < 16 or any(c.isspace() for c in secret):
-                raise ConfigError("That App Secret looks incomplete. Copy it again from the Meta dashboard (Show → copy).")
+            secret_problem(secret)
             try:
                 r.app_secret_enc = encrypt_token(secret)
             except TokenCryptoError as e:
                 raise ConfigError(f"{e} Ask the server admin to set APP_SECRET_KEY in the server's .env, then retry.") from e
+        if r.app_id and r.app_id != new_id:
+            r.config_id = ""  # a login configuration belongs to one Meta app
         r.app_id = new_id
+    if config_id is not None:
+        r.config_id = parse_config_id(config_id)
     if api_version is not None:
         v = api_version.strip()
         if v and not VERSION_RE.match(v):
@@ -138,11 +157,12 @@ def validate(db: Session, client: httpx.Client) -> dict:
         raise ConfigError("Save both the App ID and the App Secret first.")
     res = ig.probe_credentials(cfg, client)
     r = row(db, create=True)
-    keep_verified = res["status"] == "app_recognised" and r.validated_app_id == cfg.app_id and r.secret_verified_at
     r.validated_app_id, r.validated_at = cfg.app_id, datetime.now(timezone.utc)
-    r.validation_status = "verified" if keep_verified else res["status"]
+    r.validation_status = res["status"]
     r.validation_message = res["message"]
-    if res["status"] == "rejected":
+    if res["status"] == "verified":
+        r.secret_verified_at = r.validated_at
+    elif res["status"] == "rejected":
         r.secret_verified_at = None
     db.flush()
     return {"result": res, "validation": _validation(r, cfg)}
@@ -269,6 +289,8 @@ def overall_status(db: Session, cfg: IGConfig | None = None) -> dict:
         missing.append("App ID")
     if not cfg.app_secret:
         missing.append("App Secret")
+    if not cfg.config_id:
+        missing.append("Configuration ID (Unified Login)")
     if not cfg.encryption_ready:
         missing.append("APP_SECRET_KEY on the server")
 
@@ -343,6 +365,12 @@ def _domain_check(cfg: IGConfig, client: httpx.Client) -> dict:
         ok = r.status_code == 200 and r.json().get("ok") is True
         if ok:
             return _check("domain", label, "pass", f"{cfg.public_base_url} reaches this API, so Meta can redirect back to {cfg.redirect_uri}.")
+        if r.status_code == 401:
+            # On the NOVARQ platform the health route sits behind sign-in; the OAuth callback is public and
+            # answers a request without a login state by redirecting to this settings page.
+            cb = client.get(cfg.redirect_uri, timeout=10, follow_redirects=False)
+            if cb.status_code == 303 and "/settings/integrations/instagram" in cb.headers.get("location", ""):
+                return _check("domain", label, "pass", f"{cfg.redirect_uri} reaches this API, so Meta can redirect back to it.")
         return _check("domain", label, "fail", f"{url} answered HTTP {r.status_code}. The redirect URI must point at this studio.")
     except (httpx.HTTPError, ValueError) as e:
         return _check("domain", label, "warn", f"Couldn't reach {url} from the server itself ({type(e).__name__}). "
@@ -358,15 +386,12 @@ def test_connection(db: Session, client: httpx.Client, account_id: int | None = 
     else:
         probe = ig.probe_credentials(cfg, client)
         r = row(db, create=True)
-        verified = r.validated_app_id == cfg.app_id and r.secret_verified_at is not None
         if probe["status"] == "rejected":
             r.validated_app_id, r.validation_status, r.validation_message, r.validated_at = cfg.app_id, "rejected", probe["message"], now
             r.secret_verified_at = None
             checks.append(_check("credentials", "Meta app credentials", "fail", probe["message"]))
-        elif probe["status"] == "app_recognised":
-            detail = ("Meta accepted this App ID + Secret at the last account connection "
-                      f"({_utc(r.secret_verified_at):%d %b %Y}) and still recognises the app." if verified else probe["message"])
-            checks.append(_check("credentials", "Meta app credentials", "pass" if verified else "warn", detail))
+        elif probe["status"] == "verified":
+            checks.append(_check("credentials", "Meta app credentials", "pass", probe["message"]))
         else:
             checks.append(_check("credentials", "Meta app credentials", "warn", probe["message"]))
     checks.append(_check("encryption", "Encryption key for tokens and secrets (APP_SECRET_KEY)", "pass" if cfg.encryption_ready else "fail",
@@ -396,18 +421,17 @@ def test_connection(db: Session, client: httpx.Client, account_id: int | None = 
         if token:
             api = ig.InstagramClient(token, client, base=cfg.graph_base)
             try:
-                me = api.me()
-                ig_id = str(me.get("user_id") or "")
-                if ig_id and ig_id != acct.ig_user_id:
-                    checks.append(_check("identity", "Token belongs to this account", "fail",
-                                         f"The stored token is for Instagram ID {ig_id}, not {acct.ig_user_id}. Reauthorize."))
-                    acct.reauth_required = True
+                shared = {str(x["id"]) for x in api.assigned_accounts()}
+                if acct.ig_user_id not in shared:
+                    detail = f"@{acct.username or acct.ig_user_id} is no longer shared with this app. Reauthorize and select it."
+                    checks.append(_check("identity", "Token covers this account", "fail", detail))
+                    acct.reauth_required, acct.last_error = True, detail
                 else:
-                    apply_profile(acct, me)
+                    apply_profile(acct, api.profile(acct.ig_user_id))
                     left = (exp - now).days if exp else None
                     checks.append(_check("token", "Access token accepted by Meta", "pass",
-                                         f"@{acct.username} ({acct.account_type or 'professional'})" + (f", expires in {left} days" if left is not None else "")))
-                    perm("instagram_business_basic", "verified", "Profile read succeeded.")
+                                         f"@{acct.username} ({acct.account_type or 'professional'})" + (f", expires in {left} days" if left is not None else ", no expiry date")))
+                    perm("instagram_basic", "verified", "Profile read succeeded.")
                     acct.reauth_required, acct.last_error = False, ""
             except ig.IGError as e:
                 record_api_error(acct, e)
@@ -417,27 +441,27 @@ def test_connection(db: Session, client: httpx.Client, account_id: int | None = 
         if token and not acct.reauth_required:
             try:
                 lim = api.publishing_limit(acct.ig_user_id)
-                perm("instagram_business_content_publish", "verified", "Publishing-quota read succeeded.")
-                checks.append(_check("perm_publish", "Publishing permission (instagram_business_content_publish)", "pass",
+                perm("instagram_content_publish", "verified", "Publishing-quota read succeeded.")
+                checks.append(_check("perm_publish", "Publishing permission (instagram_content_publish)", "pass",
                                      f"Quota used in the last 24 h: {lim.get('quota_usage', '?')} of {lim.get('quota_total') or '?'}."))
             except ig.IGError as e:
                 if ig.is_permission_error(e):
-                    perm("instagram_business_content_publish", "missing", str(e))
-                    checks.append(_check("perm_publish", "Publishing permission (instagram_business_content_publish)", "fail",
+                    perm("instagram_content_publish", "missing", str(e))
+                    checks.append(_check("perm_publish", "Publishing permission (instagram_content_publish)", "fail",
                                          f"{e} Reauthorize and allow content publishing."))
                 else:
-                    checks.append(_check("perm_publish", "Publishing permission (instagram_business_content_publish)", "warn", f"Couldn't check: {e}"))
+                    checks.append(_check("perm_publish", "Publishing permission (instagram_content_publish)", "warn", f"Couldn't check: {e}"))
             try:
                 api.account_insights_probe(acct.ig_user_id)
-                perm("instagram_business_manage_insights", "verified", "Account insights read succeeded.")
-                checks.append(_check("perm_insights", "Insights permission (instagram_business_manage_insights)", "pass", "Analytics can read reel metrics."))
+                perm("instagram_manage_insights", "verified", "Account insights read succeeded.")
+                checks.append(_check("perm_insights", "Insights permission (instagram_manage_insights)", "pass", "Analytics can read reel metrics."))
             except ig.IGError as e:
                 if ig.is_permission_error(e):
-                    perm("instagram_business_manage_insights", "missing", str(e))
-                    checks.append(_check("perm_insights", "Insights permission (instagram_business_manage_insights)", "warn",
+                    perm("instagram_manage_insights", "missing", str(e))
+                    checks.append(_check("perm_insights", "Insights permission (instagram_manage_insights)", "warn",
                                          f"{e} Publishing still works; Analytics won't have metrics."))
                 else:
-                    checks.append(_check("perm_insights", "Insights permission (instagram_business_manage_insights)", "warn", f"Couldn't check: {e}"))
+                    checks.append(_check("perm_insights", "Insights permission (instagram_manage_insights)", "warn", f"Couldn't check: {e}"))
         acct.permission_checks = perms
         result["account"] = account_view(db, acct, cfg)
     checks.append(_media_check(client))

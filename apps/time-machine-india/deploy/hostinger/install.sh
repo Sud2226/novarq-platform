@@ -74,9 +74,10 @@ API_PUBLIC_URL=https://$DOMAIN
 WEB_ORIGIN=https://$DOMAIN
 PUBLIC_MEDIA_BASE_URL=https://$DOMAIN/media
 
-# --- Instagram (Meta app with "Instagram API with Instagram Login") ---
+# --- Instagram (Meta app with "Instagram API with Unified Login") ---
 INSTAGRAM_APP_ID=
 INSTAGRAM_APP_SECRET=
+INSTAGRAM_LOGIN_CONFIG_ID=
 
 # --- Optional AI providers (built-in engines are used while these are empty) ---
 ANTHROPIC_API_KEY=

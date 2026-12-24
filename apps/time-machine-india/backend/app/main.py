@@ -5,6 +5,7 @@ import logging
 import os
 from contextlib import asynccontextmanager
 
+from fastapi.exceptions import RequestValidationError
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -41,7 +42,19 @@ async def lifespan(_: FastAPI):
 
 
 settings = get_settings()
+def _validation_handler(request, exc):
+    """Readable 422s that never echo submitted values back (a mistyped secret must not be shown again)."""
+    from fastapi.responses import JSONResponse
+
+    msgs = []
+    for e in exc.errors():
+        field = ".".join(str(x) for x in e.get("loc", []) if x not in ("body", "query", "path"))
+        msgs.append(f"{field}: {e.get('msg', 'invalid value')}" if field else e.get("msg", "invalid value"))
+    return JSONResponse({"detail": "; ".join(msgs) or "Invalid request"}, status_code=422)
+
+
 app = FastAPI(title="Time Machine India — Reels Studio API", version=__version__, lifespan=lifespan)
+app.add_exception_handler(RequestValidationError, _validation_handler)
 app.add_middleware(CORSMiddleware, allow_origins=[settings.web_origin], allow_credentials=True,
                    allow_methods=["*"], allow_headers=["*"])
 

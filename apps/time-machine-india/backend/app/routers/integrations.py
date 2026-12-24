@@ -16,7 +16,8 @@ router = APIRouter(prefix="/api/integrations/instagram", tags=["integrations"])
 
 class ConfigIn(BaseModel):
     app_id: str | None = Field(default=None, max_length=40)
-    app_secret: str | None = Field(default=None, max_length=200)  # omitted/empty = keep the stored secret
+    app_secret: str | None = Field(default=None, max_length=4096)  # checked in save_config with a readable message  # omitted/empty = keep the stored secret
+    config_id: str | None = Field(default=None, max_length=2000)  # the ID, or the whole Login URL
     api_version: str | None = Field(default=None, max_length=16)
     public_base_url: str | None = Field(default=None, max_length=300)
     clear_credentials: bool = False  # revert to INSTAGRAM_APP_ID / INSTAGRAM_APP_SECRET from the environment

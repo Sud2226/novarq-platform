@@ -29,7 +29,7 @@ def refresh_insights(job_id: int | None = None, reel_id: int | None = None, **_)
                 continue
             tokens[acct.id] = decrypt_token(acct.access_token_enc)
             try:
-                me = ig.InstagramClient(tokens[acct.id], http).me()
+                me = ig.InstagramClient(tokens[acct.id], http).profile(acct.ig_user_id)
                 apply_profile(acct, me)
                 s.add(AccountSnapshot(account_id=acct.id, followers_count=me.get("followers_count"), media_count=me.get("media_count")))
             except ig.IGError as e:

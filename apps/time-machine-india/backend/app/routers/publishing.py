@@ -22,7 +22,7 @@ from ..services.ig_config import resolve, web_base
 from ..services.approvals import ApprovalRequired, require_approval
 
 router = APIRouter(prefix="/api", tags=["publishing"])
-oauth_router = APIRouter(prefix="/api", tags=["oauth"])  # no studio auth: Instagram redirects here
+oauth_router = APIRouter(prefix="/api", tags=["oauth"])  # no studio auth: Meta redirects here
 
 
 @router.get("/instagram/accounts")
@@ -36,12 +36,14 @@ def accounts(db: Session = Depends(get_db)):
 
 @router.get("/instagram/connect")
 def connect(account_id: int | None = None, db: Session = Depends(get_db)):
-    """Start Business Login for Instagram. `account_id` = reauthorize that account."""
+    """Start Unified Login (Facebook Login for Business). `account_id` = reauthorize that account."""
     cfg = resolve(db)
     if cfg.secret_error:
         raise HTTPException(409, cfg.secret_error)
     if not cfg.credentials_complete:
         raise HTTPException(409, "Save the Meta App ID and App Secret in Settings → Integrations → Instagram first.")
+    if not cfg.config_id:
+        raise HTTPException(409, "Save the Unified Login Configuration ID in Settings → Integrations → Instagram first.")
     if not cfg.encryption_ready:
         raise HTTPException(409, "Set APP_SECRET_KEY on the server first so access tokens can be encrypted at rest.")
     if account_id is not None and db.get(InstagramAccount, account_id) is None:
@@ -56,7 +58,8 @@ SETTINGS_PATH = "/settings/integrations/instagram"
 
 @oauth_router.get("/instagram/callback")
 def callback(code: str | None = None, state: str | None = None, error: str | None = None,
-             error_description: str | None = None, db: Session = Depends(get_db)):
+             error_description: str | None = None, error_code: str | None = None, error_message: str | None = None,
+             db: Session = Depends(get_db)):
     cfg = resolve(db)
     web = web_base(cfg)
 
@@ -67,48 +70,60 @@ def callback(code: str | None = None, state: str | None = None, error: str | Non
     if not st or st.used or datetime.now(timezone.utc) - created > timedelta(minutes=15):
         return back(error="Login session expired or invalid (state check failed). Please start the connection again.")
     st.used = True  # single use, also when Meta reports an error
-    if error:
-        return back(error=error_description or error)
+    if error or error_code:
+        return back(error=error_description or error_message or error or f"Meta error {error_code}")
     if not code:
-        return back(error="Instagram returned no authorisation code.")
+        return back(error="Meta returned no authorisation code.")
     redirect_uri = st.redirect_uri or cfg.redirect_uri
     if st.app_id and st.app_id != cfg.app_id:
         return back(error="The Meta App ID changed while you were signing in. Start the connection again.")
+    profiles: list[dict] = []
+    failed: list[str] = []
     try:
         with ig.http_client() as c:
-            short = ig.exchange_code(code, c, cfg, redirect_uri)
-            long = ig.long_lived(short["access_token"], c, cfg)
-            me = ig.InstagramClient(long["access_token"], c, base=cfg.graph_base).me()
-    except (ig.IGError, KeyError) as e:
+            tok = ig.exchange_code(code, c, cfg, redirect_uri)
+            igsvc.mark_secret_verified(db, cfg)  # Meta accepted this App ID + Secret in a real exchange
+            try:
+                info = ig.token_info(tok["access_token"], c, cfg)
+            except ig.IGError:  # informational only: permissions then show as "not checked" until Test connection
+                info = {"scopes": [], "expires_at": tok["expires_at"]}
+            api = ig.InstagramClient(tok["access_token"], c, base=cfg.graph_base)
+            for shared in api.assigned_accounts():
+                try:
+                    profiles.append({**shared, **api.profile(str(shared["id"])), "id": str(shared["id"])})
+                except ig.IGError as e:
+                    failed.append(f"@{shared.get('username') or shared['id']}: {e}")
+        token_enc = encrypt_token(tok["access_token"])
+    except (ig.IGError, TokenCryptoError, KeyError) as e:
         return back(error=str(e))
-    igsvc.mark_secret_verified(db, cfg)  # Meta accepted this App ID + Secret in a real exchange
-    ig_id = str(me.get("user_id") or "")
-    if not ig_id:
-        return back(error="Meta didn't return the Instagram professional account ID. Is the account a Business or Creator account?")
-    if me.get("id") and short.get("user_id") and str(me["id"]) != str(short["user_id"]):
-        return back(error="The token and the profile Meta returned belong to different users. Nothing was saved; try again.")
-    try:
-        token_enc = encrypt_token(long["access_token"])
-    except TokenCryptoError as e:
-        return back(error=str(e))
-    acct = db.scalar(select(InstagramAccount).where(InstagramAccount.ig_user_id == ig_id))
-    if acct is None:
-        acct = InstagramAccount(ig_user_id=ig_id, access_token_enc=token_enc)
-        db.add(acct)
-    acct.access_token_enc, acct.token_expires_at = token_enc, long["expires_at"]
-    acct.token_refreshed_at = datetime.now(timezone.utc)
-    igsvc.apply_profile(acct, me)
-    acct.scopes, acct.active, acct.app_id = short.get("permissions", []), True, cfg.app_id
-    acct.reauth_required, acct.last_error = False, ""
-    acct.permission_checks = {}  # re-verified by the next Test connection
-    db.flush()
+    if not profiles:
+        return back(error="; ".join(failed) or "No Instagram account was shared. Start again, choose your business portfolio and select the "
+                    "Instagram account. It must be a Business or Creator account.")
+    now = datetime.now(timezone.utc)
+    saved: list[InstagramAccount] = []
+    for me in profiles:  # one token covers every account the person shared
+        acct = db.scalar(select(InstagramAccount).where(InstagramAccount.ig_user_id == me["id"]))
+        if acct is None:
+            acct = InstagramAccount(ig_user_id=me["id"], access_token_enc=token_enc)
+            db.add(acct)
+        acct.access_token_enc, acct.token_expires_at, acct.token_refreshed_at = token_enc, info["expires_at"], now
+        igsvc.apply_profile(acct, me)
+        acct.scopes, acct.active, acct.app_id = info["scopes"], True, cfg.app_id
+        acct.reauth_required, acct.last_error = False, ""
+        acct.permission_checks = {}  # re-verified by the next Test connection
+        db.flush()
+        igsvc.clear_test_for(db, acct.id)
+        saved.append(acct)
     igsvc.ensure_default(db)
-    igsvc.clear_test_for(db, acct.id)
-    q = {"connected": acct.username or ig_id}
-    if st.expected_account_id and st.expected_account_id != acct.id:
+    names = ", @".join(a.username or a.ig_user_id for a in saved)
+    q = {"connected": names}
+    warnings = [f"Couldn't connect {f}" for f in failed]
+    if st.expected_account_id and st.expected_account_id not in {a.id for a in saved}:
         expected = db.get(InstagramAccount, st.expected_account_id)
-        q["warning"] = (f"You signed in as @{acct.username}, not @{expected.username if expected else '?'}. "
-                        f"@{acct.username} was connected as a separate account; @{expected.username if expected else '?'} is unchanged.")
+        who = expected.username if expected else "?"
+        warnings.append(f"You shared @{names}, not @{who}. @{who} is unchanged; reauthorize it again and select that account.")
+    if warnings:
+        q["warning"] = " ".join(warnings)
     return back(**q)
 
 

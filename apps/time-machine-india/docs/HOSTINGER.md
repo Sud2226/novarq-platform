@@ -42,7 +42,7 @@ The first build takes 5–10 minutes. At the end it prints:
 
 ## 5. Connect Instagram (in the studio, no server edits)
 Open **Settings → Integrations → Instagram** (`/settings/integrations/instagram`) and follow the 9 steps: create the Meta app,
-paste the Instagram App ID and App Secret, validate, copy the redirect URI into Meta, connect your account, run **Test connection**.
+paste the App ID, App Secret and Unified Login Configuration ID, validate, copy the redirect URI into Meta, connect your account, run **Test connection**.
 The App Secret is encrypted with `APP_SECRET_KEY` and stored in Postgres; it is never shown again. Changes apply at once, with no redeploy.
 
 `INSTAGRAM_APP_ID` / `INSTAGRAM_APP_SECRET` in `.env` still work. Credentials saved in the studio take precedence only when

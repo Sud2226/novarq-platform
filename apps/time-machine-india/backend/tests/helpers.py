@@ -51,7 +51,7 @@ def make_account(ig_id: str = "17841400000000001") -> int:
 
 
 class FakeGraph:
-    """Implements just enough of graph.instagram.com for publishing tests."""
+    """Implements just enough of graph.facebook.com for publishing tests."""
 
     def __init__(self, statuses=("IN_PROGRESS", "FINISHED"), fail_create_with: int | None = None, quota=(0, 50)):
         self.calls: list[tuple[str, str, dict]] = []
@@ -65,7 +65,7 @@ class FakeGraph:
         if request.method == "POST":
             params.update({k: v[0] for k, v in parse_qs(request.content.decode()).items()})
         self.calls.append((request.method, path, params))
-        if params.get("access_token") not in ("LONG-LIVED-TOKEN", "SHORT", "LONG2") and "oauth" not in path:
+        if params.get("access_token") not in ("LONG-LIVED-TOKEN",) and not path.endswith(("/oauth/access_token", "/debug_token")):
             return httpx.Response(400, json={"error": {"message": "Invalid OAuth access token", "code": 190}})
         if path.endswith("/content_publishing_limit"):
             return httpx.Response(200, json={"data": [{"quota_usage": self.quota[0], "config": {"quota_total": self.quota[1], "quota_duration": 86400}}]})
@@ -83,14 +83,15 @@ class FakeGraph:
         if path.endswith("/MEDIA-99/insights"):
             return httpx.Response(200, json={"data": [{"name": m, "period": "lifetime", "values": [{"value": 10 * (i + 1)}]}
                                                       for i, m in enumerate(params["metric"].split(","))]})
-        if path.endswith("/me"):
-            return httpx.Response(200, json={"user_id": "17841400000000001", "username": "timemachineindia",
-                                             "account_type": "BUSINESS", "followers_count": 1200, "media_count": 3})
-        if path == "/oauth/access_token":
-            return httpx.Response(200, json={"data": [{"access_token": "SHORT", "user_id": "17841400000000001",
-                                                       "permissions": "instagram_business_basic,instagram_business_content_publish"}]})
-        if path == "/access_token":
-            return httpx.Response(200, json={"access_token": "LONG-LIVED-TOKEN", "token_type": "bearer", "expires_in": 5183944})
+        if path.endswith("/me/assigned_instagram_accounts"):
+            return httpx.Response(200, json={"data": [{"id": "17841400000000001", "username": "timemachineindia"}]})
+        if path.endswith("/17841400000000001"):
+            return httpx.Response(200, json={"id": "17841400000000001", "username": "timemachineindia",
+                                             "followers_count": 1200, "media_count": 3})
+        if path.endswith("/oauth/access_token"):
+            return httpx.Response(200, json={"access_token": "LONG-LIVED-TOKEN", "token_type": "bearer"})
+        if path.endswith("/debug_token"):
+            return httpx.Response(200, json={"data": {"is_valid": True, "expires_at": 0, "scopes": ["instagram_basic", "instagram_content_publish"]}})
         return httpx.Response(404, json={"error": {"message": f"unmocked {request.method} {path}"}})
 
     def client(self) -> httpx.Client:

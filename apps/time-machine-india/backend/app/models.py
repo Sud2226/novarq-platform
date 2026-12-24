@@ -200,9 +200,10 @@ class IntegrationSetting(Base):
     provider: Mapped[str] = mapped_column(String(40), primary_key=True)
     app_id: Mapped[str] = mapped_column(String(40), default="")
     app_secret_enc: Mapped[str] = mapped_column(Text, default="")
+    config_id: Mapped[str] = mapped_column(String(40), default="")  # Unified Login configuration (added in migration 3)
     api_version: Mapped[str] = mapped_column(String(16), default="")  # empty = use INSTAGRAM_API_VERSION
     public_base_url: Mapped[str] = mapped_column(String(300), default="")  # empty = use API_PUBLIC_URL
-    validation_status: Mapped[str] = mapped_column(String(24), default="never")  # never|app_recognised|rejected|error|verified
+    validation_status: Mapped[str] = mapped_column(String(24), default="never")  # never|rejected|error|verified (app_recognised: old rows)
     validation_message: Mapped[str] = mapped_column(Text, default="")
     validated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     validated_app_id: Mapped[str] = mapped_column(String(40), default="")

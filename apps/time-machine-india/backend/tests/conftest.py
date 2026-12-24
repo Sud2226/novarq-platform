@@ -12,6 +12,7 @@ os.environ.update({
     "APP_SECRET_KEY": "test-secret-key-for-token-encryption",
     "INSTAGRAM_APP_ID": "123456",
     "INSTAGRAM_APP_SECRET": "app-secret",
+    "INSTAGRAM_LOGIN_CONFIG_ID": "111122223333",
     "PUBLIC_MEDIA_BASE_URL": "https://cdn.example.com/media",
     "INSTAGRAM_CONTAINER_POLL_SECONDS": "0",
     "INSTAGRAM_CONTAINER_TIMEOUT_SECONDS": "5",

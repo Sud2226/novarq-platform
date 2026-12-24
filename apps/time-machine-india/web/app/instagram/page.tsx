@@ -18,7 +18,7 @@ export default function InstagramPage() {
   const d = accts.data;
   return (
     <>
-      <PageHead title="INSTAGRAM" sub="Official Instagram API with Instagram Login. The studio stores an encrypted access token, never your password." />
+      <PageHead title="INSTAGRAM" sub="Official Instagram API with Unified Login. The studio stores an encrypted access token, never your password." />
       <ErrorBox error={accts.error || jobs.error} />
       {flash && <div className={`alert ${flash.tone}`}>{flash.msg}</div>}
       <Card title="Accounts" actions={<Link className="btn" href="/settings/integrations/instagram">Manage integration</Link>}>
@@ -32,7 +32,7 @@ export default function InstagramPage() {
             {d.accounts.map((a: any) => (
               <tr key={a.id}>
                 <td><b>@{a.username}</b> {!a.active && <Badge value="disconnected" tone="muted" />}<div className="mono muted small">{a.ig_user_id}</div></td>
-                <td>{a.account_type}</td><td>{fmtNum(a.followers_count)}</td><td>{fmtDate(a.token_expires_at, false)}</td>
+                <td>{a.account_type}</td><td>{fmtNum(a.followers_count)}</td><td>{a.token_expires_at ? fmtDate(a.token_expires_at, false) : a.active ? "Never" : "—"}</td>
                 <td>{limits[a.id] ? `${limits[a.id].quota_usage ?? "?"} / ${limits[a.id].quota_total ?? "?"}` : a.active ? <ActionButton kind="sm" onClick={async () => setLimits({ ...limits, [a.id]: await api(`/api/instagram/accounts/${a.id}/limit`) })}>Check live quota</ActionButton> : "—"}</td>
                 <td>{a.active && <ActionButton kind="sm danger" confirm={`Disconnect @${a.username}? Scheduled posts for it will be cancelled.`} onClick={async () => { await api(`/api/instagram/accounts/${a.id}`, { method: "DELETE" }); accts.reload(); jobs.reload(); }}>Disconnect</ActionButton>}</td>
               </tr>
