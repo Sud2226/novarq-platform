@@ -1,4 +1,8 @@
-"""Instagram API with Instagram Login (graph.instagram.com) — OAuth + publishing + insights.
+"""Instagram API with Unified Login (graph.facebook.com) — OAuth + publishing + insights.
+
+Login uses Facebook Login for Business: the permissions and token type come from a login configuration
+(`config_id`) created in App Dashboard → API setup with Unified login, not from a `scope` list. It returns
+one Business Integration System User token covering every Instagram account the person shares.
 
 Flow (per Meta's Content Publishing docs):
   1. POST /{ig_id}/media  media_type=REELS, video_url=<public https>, caption, share_to_feed, [cover_url], [is_ai_generated]
@@ -17,8 +21,7 @@ import httpx
 
 from ..config import get_settings
 
-AUTHORIZE_URL = "https://www.instagram.com/oauth/authorize"
-TOKEN_URL = "https://api.instagram.com/oauth/access_token"
+AUTHORIZE_URL = "https://www.facebook.com/dialog/oauth"
 RETRYABLE_CODES = {1, 2, 4, 17, 32, 341, 613, 80002}
 RATE_LIMIT_SUBCODES = {2207042}
 
@@ -55,7 +58,7 @@ def _raise_for(r: httpx.Response) -> dict:
     if not isinstance(err, dict):
         err = {"message": str(err)}
     if not err and isinstance(body, dict) and (body.get("error_message") or body.get("error_type")):
-        # api.instagram.com/oauth/* uses a flat shape: {"error_type", "code", "error_message"}
+        # flat error shape: {"error_type", "code", "error_message"}
         err = {"message": body.get("error_message") or body.get("error_type"), "type": body.get("error_type"), "code": body.get("code")}
     code, sub = err.get("code"), err.get("error_subcode")
     retryable = r.status_code >= 500 or bool(err.get("is_transient")) or code in RETRYABLE_CODES or sub in RATE_LIMIT_SUBCODES
@@ -75,89 +78,84 @@ def authorize_url(state: str, cfg=None, redirect_uri: str | None = None) -> str:
     cfg = _cfg(cfg)
     if not cfg.credentials_complete:
         raise IGError("The Meta App ID / App Secret are not configured")
-    q = {"client_id": cfg.app_id, "redirect_uri": redirect_uri or cfg.redirect_uri, "response_type": "code",
-         "scope": ",".join(cfg.scopes), "state": state, "force_reauth": "true"}
+    if not cfg.config_id:
+        raise IGError("The login Configuration ID is not configured")
+    q = {"client_id": cfg.app_id, "config_id": cfg.config_id, "redirect_uri": redirect_uri or cfg.redirect_uri,
+         "response_type": "code", "state": state}
     return f"{AUTHORIZE_URL}?{urlencode(q)}"
 
 
+def _expiry(body: dict) -> datetime | None:
+    """Unified Login configurations can issue tokens that never expire: no (or zero) expires_in means None."""
+    secs = int(body.get("expires_in") or 0)
+    return datetime.now(timezone.utc) + timedelta(seconds=secs) if secs > 0 else None
+
+
 def exchange_code(code: str, client: httpx.Client, cfg=None, redirect_uri: str | None = None) -> dict:
+    """code -> Business Integration System User token. redirect_uri must equal the one that started the login."""
     cfg = _cfg(cfg)
-    code = code.split("#")[0]  # Instagram appends '#_' to the redirect
-    r = client.post(TOKEN_URL, data={"client_id": cfg.app_id, "client_secret": cfg.app_secret, "grant_type": "authorization_code",
-                                     "redirect_uri": redirect_uri or cfg.redirect_uri, "code": code})
-    body = _raise_for(r)
-    if isinstance(body.get("data"), list) and body["data"]:
-        body = body["data"][0]
-    perms = body.get("permissions", "")
-    return {"access_token": body["access_token"], "user_id": str(body.get("user_id", "")),
-            "permissions": [p for p in (perms.split(",") if isinstance(perms, str) else list(perms)) if p]}
+    body = _raise_for(client.get(f"{cfg.graph_base}/oauth/access_token", params={
+        "client_id": cfg.app_id, "client_secret": cfg.app_secret,
+        "redirect_uri": redirect_uri or cfg.redirect_uri, "code": code.split("#")[0]}))
+    return {"access_token": body["access_token"], "expires_at": _expiry(body)}
 
 
-def long_lived(short_token: str, client: httpx.Client, cfg=None) -> dict:
+def token_info(token: str, client: httpx.Client, cfg=None) -> dict:
+    """What Meta says about a token: the permissions it really carries and when it expires (None = never)."""
     cfg = _cfg(cfg)
-    r = client.get(f"{cfg.graph_host}/access_token",
-                   params={"grant_type": "ig_exchange_token", "client_secret": cfg.app_secret, "access_token": short_token})
-    body = _raise_for(r)
-    return {"access_token": body["access_token"],
-            "expires_at": datetime.now(timezone.utc) + timedelta(seconds=int(body.get("expires_in", 5_184_000)))}
+    data = _raise_for(client.get(f"{cfg.graph_base}/debug_token", params={
+        "input_token": token, "access_token": f"{cfg.app_id}|{cfg.app_secret}"})).get("data") or {}
+    exp = int(data.get("expires_at") or 0)
+    return {"scopes": list(data.get("scopes") or []),
+            "expires_at": datetime.fromtimestamp(exp, timezone.utc) if exp > 0 else None}
 
 
 def refresh_long_lived(token: str, client: httpx.Client, cfg=None) -> dict:
-    host = cfg.graph_host if cfg is not None else get_settings().instagram_graph_host
-    r = client.get(f"{host}/refresh_access_token", params={"grant_type": "ig_refresh_token", "access_token": token})
-    body = _raise_for(r)
+    """Renew an expiring (60-day) system-user token. Never needed for tokens without an expiry date."""
+    cfg = _cfg(cfg)
+    body = _raise_for(client.get(f"{cfg.graph_base}/oauth/access_token", params={
+        "grant_type": "fb_exchange_token", "client_id": cfg.app_id, "client_secret": cfg.app_secret,
+        "set_token_expires_in_60_days": "true", "fb_exchange_token": token}))
     return {"access_token": body["access_token"],
-            "expires_at": datetime.now(timezone.utc) + timedelta(seconds=int(body.get("expires_in", 5_184_000)))}
+            "expires_at": _expiry(body) or datetime.now(timezone.utc) + timedelta(days=60)}
 
 
-# Phrases Meta uses when the client_id / client_secret themselves are wrong (checked before the code).
-_APP_REJECTED = ("invalid platform app", "invalid client id", "invalid client_id", "client secret", "client_secret",
+# Phrases Meta uses when the client_id / client_secret themselves are wrong.
+_APP_REJECTED = ("invalid client id", "invalid client_id", "client secret", "client_secret",
                  "error validating application", "invalid application", "app not found", "invalid app")
-# Phrases that mean Meta got past the app check and only refused our deliberately invalid code.
-_CODE_REJECTED = ("matching code was not found", "authorization code", "verification code", "code has expired",
-                  "code was already used", "invalid code")
 
 
-def probe_credentials(cfg, client: httpx.Client, redirect_uri: str | None = None) -> dict:
-    """Ask Meta's token endpoint about this App ID/Secret using a deliberately invalid code.
+def probe_credentials(cfg, client: httpx.Client) -> dict:
+    """Check the App ID + App Secret by requesting an app access token, which Meta issues only for a correct pair.
 
-    Meta documents no endpoint that verifies an Instagram App Secret on its own, so the outcome is
-    reported exactly as strong as Meta's answer:
-      rejected       Meta refused the app credentials -> validation failed
-      app_recognised Meta accepted the app and refused only the dummy code. The secret is confirmed
-                     for certain at the first successful account connection (token exchange).
-      error          no usable answer (network, rate limit, unexpected reply)
+      verified   Meta accepted this exact pair (the returned app token is discarded)
+      rejected   Meta refused the credentials
+      error      no usable answer (network, rate limit, unexpected reply)
     """
     try:
-        r = client.post(TOKEN_URL, data={"client_id": cfg.app_id, "client_secret": cfg.app_secret, "grant_type": "authorization_code",
-                                         "redirect_uri": redirect_uri or cfg.redirect_uri, "code": "time-machine-credential-check"})
+        r = client.get(f"{cfg.graph_base}/oauth/access_token", params={
+            "client_id": cfg.app_id, "client_secret": cfg.app_secret, "grant_type": "client_credentials"})
     except httpx.HTTPError as e:
         return {"status": "error", "message": f"Couldn't reach Meta ({type(e).__name__}). Check the server's internet access and retry."}
     try:
         body = r.json()
     except ValueError:
         body = {}
-    err = body.get("error") if isinstance(body.get("error"), dict) else {}
-    msg = str(body.get("error_message") or err.get("message") or body.get("message") or "")
-    low = msg.lower()
+    body = body if isinstance(body, dict) else {}
     if r.status_code == 200 and body.get("access_token"):
-        return {"status": "error", "message": "Unexpected: Meta issued a token for a dummy code. Not treating this as validated."}
+        return {"status": "verified", "message": "Meta accepted this App ID and App Secret."}
+    err = body.get("error") if isinstance(body.get("error"), dict) else {}
+    msg = str(err.get("message") or body.get("error_message") or body.get("message") or "")
     if r.status_code == 429:
         return {"status": "error", "message": "Meta is rate-limiting this server's login requests. Wait a few minutes and retry."}
-    if any(p in low for p in _APP_REJECTED):
-        return {"status": "rejected", "message": f"Meta rejected the app credentials: {msg}. Use the Instagram App ID and Instagram App Secret "
-                "from App Dashboard → Instagram → API setup with Instagram login (not the Facebook app ID)."}
-    if "redirect" in low and "match" in low:
-        return {"status": "app_recognised", "message": f"Meta recognised the App ID but says the redirect URI isn't registered yet: {msg}. "
-                "Add the redirect URI below in the Meta dashboard. The App Secret is confirmed at the first successful connection."}
-    if any(p in low for p in _CODE_REJECTED):
-        return {"status": "app_recognised", "message": "Meta accepted the App ID and refused only the test code. The App Secret is confirmed "
-                "for certain at the first successful account connection."}
+    if any(p in msg.lower() for p in _APP_REJECTED):
+        return {"status": "rejected", "message": f"Meta rejected the app credentials: {msg} Use the App ID and App Secret from "
+                "App Dashboard → App settings → Basic (not the separate Instagram app ID and secret)."}
     return {"status": "error", "message": f"Meta's reply didn't confirm or reject the credentials (HTTP {r.status_code}{': ' + msg if msg else ''})."}
 
 
 # ------------------------------------------------------------------ Graph client
-PROFILE_FIELDS = "id,user_id,username,name,account_type,profile_picture_url,followers_count,media_count"
+PROFILE_FIELDS = "id,username,name,profile_picture_url,followers_count,media_count"
 
 
 class InstagramClient:
@@ -173,11 +171,16 @@ class InstagramClient:
         data = {k: v for k, v in data.items() if v is not None}
         return _raise_for(self.http.post(f"{self.base}/{path.lstrip('/')}", data={**data, "access_token": self.token}))
 
-    def me(self) -> dict:
-        return self._get("me", fields=PROFILE_FIELDS)
+    def assigned_accounts(self) -> list[dict]:
+        """Instagram professional accounts shared with this token: [{"id", "username"}, ...]."""
+        body = self._get("me/assigned_instagram_accounts", fields="id,username", limit=100)
+        return [a for a in body.get("data") or [] if a.get("id")]
+
+    def profile(self, ig_id: str) -> dict:
+        return self._get(ig_id, fields=PROFILE_FIELDS)
 
     def account_insights_probe(self, ig_id: str) -> dict:
-        """Smallest account-level insights read; succeeds only with instagram_business_manage_insights."""
+        """Smallest account-level insights read; succeeds only with instagram_manage_insights."""
         return self._get(f"{ig_id}/insights", metric="reach", period="day")
 
     def publishing_limit(self, ig_id: str) -> dict:

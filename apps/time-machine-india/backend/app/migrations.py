@@ -56,7 +56,14 @@ def m2_instagram_integration(conn: Connection) -> None:
             conn.execute(text("UPDATE instagram_accounts SET is_default = :t WHERE id = :i"), {"t": True, "i": first})
 
 
-MIGRATIONS = [(1, m1_baseline), (2, m2_instagram_integration)]
+def m3_unified_login(conn: Connection) -> None:
+    if inspect(conn).has_table("integration_settings"):  # otherwise create_all() creates it complete
+        _add_columns(conn, "integration_settings", {
+            "config_id": ("VARCHAR(40) NOT NULL DEFAULT ''", "VARCHAR(40) NOT NULL DEFAULT ''"),
+        })
+
+
+MIGRATIONS = [(1, m1_baseline), (2, m2_instagram_integration), (3, m3_unified_login)]
 
 
 def run(engine) -> list[int]:

@@ -11,7 +11,7 @@ The app already includes:
 - Source URL checks and human verification.
 - Series/episode model, script generation, originality checks and fact citations.
 - Storyboard, procedural illustrations, OpenCV motion, FFmpeg render, audio, captions and hashtags.
-- Review/approval tied to a precise video render, Instagram Login OAuth, token encryption, scheduling, publishing and Insights.
+- Review/approval tied to a precise video render, Instagram Unified Login OAuth, token encryption, scheduling, publishing and Insights.
 - AI provider settings for OpenAI text/images and ElevenLabs TTS.
 - Current product README: `apps/time-machine-india/README.md`.
 

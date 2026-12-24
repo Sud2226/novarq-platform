@@ -3,6 +3,8 @@
 Precedence (backward compatible):
   * App ID + App Secret come from the database only when BOTH are saved there; otherwise from
     INSTAGRAM_APP_ID / INSTAGRAM_APP_SECRET. They are never mixed across sources.
+  * Login Configuration ID (Unified Login): database value if set, else INSTAGRAM_LOGIN_CONFIG_ID, but never
+    the environment's ID with a database App ID (a configuration belongs to one Meta app).
   * API version: database value if set, else INSTAGRAM_API_VERSION.
   * Public base URL (for the OAuth redirect URI): database value if set, else API_PUBLIC_URL.
 Nothing is ever written back to the environment or the server's .env file.
@@ -12,7 +14,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from sqlalchemy.orm import Session
 
@@ -29,13 +31,22 @@ APP_ID_RE = re.compile(r"^\d{6,20}$")
 
 # What each requested permission unlocks in this studio (shown in Settings → Integrations → Instagram).
 SCOPES: list[dict] = [
-    {"scope": "instagram_business_basic", "required": True,
+    {"scope": "instagram_basic", "required": True,
      "purpose": "Read the connected professional account's profile (username, ID, picture, followers) and media. Required by every other call."},
-    {"scope": "instagram_business_content_publish", "required": True,
+    {"scope": "instagram_content_publish", "required": True,
      "purpose": "Create Reel containers, publish them and read the 24-hour publishing quota."},
-    {"scope": "instagram_business_manage_insights", "required": False,
+    {"scope": "instagram_manage_insights", "required": False,
      "purpose": "Read views, reach, likes, shares and saves for published reels and account-level insights (Analytics)."},
 ]
+
+
+CONFIG_ID_RE = re.compile(r"^\d{6,24}$")
+LEGACY_GRAPH_HOST = "graph.instagram.com"  # Instagram Login host; Unified Login tokens don't work there
+
+
+def _scope_names(raw: str) -> list[str]:
+    """INSTAGRAM_SCOPES, with the old Instagram Login names mapped to their Unified Login equivalents."""
+    return [x.strip().replace("instagram_business_", "instagram_") for x in raw.split(",") if x.strip()]
 
 
 @dataclass(frozen=True)
@@ -48,6 +59,7 @@ class IGConfig:
     graph_host: str
     scopes: list[str]
     encryption_ready: bool
+    config_id: str = ""
     secret_error: str = ""  # stored secret could not be decrypted
     env_credentials_present: bool = False
     db_credentials_present: bool = False
@@ -66,8 +78,8 @@ class IGConfig:
 
     @property
     def ready(self) -> bool:
-        """Enough to start OAuth: credentials, and a key to encrypt the resulting tokens."""
-        return self.credentials_complete and self.encryption_ready
+        """Enough to start OAuth: credentials, a login configuration, and a key to encrypt the resulting tokens."""
+        return self.credentials_complete and bool(self.config_id) and self.encryption_ready
 
 
 def redirect_uri_for(base: str) -> str:
@@ -104,6 +116,17 @@ def normalise_base_url(value: str) -> str:
     return f"{parts.scheme}://{host}{port}{path}"
 
 
+def parse_config_id(value: str) -> str:
+    """Accept the Configuration ID itself or the whole Login URL copied from the App Dashboard."""
+    v = (value or "").strip()
+    if "config_id=" in v:
+        v = (parse_qs(urlsplit(v).query).get("config_id") or [""])[0].strip()
+    if v and not CONFIG_ID_RE.match(v):
+        raise ValueError("The Configuration ID is a number. Paste it, or the whole Login URL, from "
+                         "App Dashboard → Use cases → Customize → API setup with Unified login.")
+    return v
+
+
 def _row(db: Session) -> IntegrationSetting | None:
     return db.get(IntegrationSetting, PROVIDER)
 
@@ -132,7 +155,9 @@ def resolve(db: Session | None = None) -> IGConfig:
         app_id=app_id, app_secret=app_secret, source=source,
         api_version=(row.api_version if row and row.api_version else s.instagram_api_version),
         public_base_url=(row.public_base_url if row and row.public_base_url else s.api_public_url.rstrip("/")),
-        graph_host=s.instagram_graph_host, scopes=[x.strip() for x in s.instagram_scopes.split(",") if x.strip()],
+        config_id=(row.config_id if row and row.config_id else "" if db_present else s.instagram_login_config_id),
+        graph_host=("https://graph.facebook.com" if LEGACY_GRAPH_HOST in s.instagram_graph_host else s.instagram_graph_host),
+        scopes=_scope_names(s.instagram_scopes),
         encryption_ready=encryption_ready(), secret_error=secret_error,
         env_credentials_present=env_present, db_credentials_present=db_present,
     )

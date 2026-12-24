@@ -35,7 +35,7 @@ A demo reel (S02 · *The Mobile Phone Evolution* · Part 1, *Nokia and keypad ph
 ### Not built yet (deliberately not faked)
 - **Storyboard generation by an LLM:** the storyboard remains deterministic and rule-based; xAI is used by the existing research/script JSON flows.
 - **Third-party AI video in the reel pipeline:** provider adapter exists, but per-scene orchestration, async job tracking, clip composition, cost controls and pipeline tests remain before it can replace the local renderer.
-- **Instagram API with Facebook Login** (Page-linked accounts). Only the Instagram Login variant is implemented; it supports Business and Creator accounts.
+- **Instagram API with Instagram Login** (the older `graph.instagram.com` flow). Only Unified Login is implemented; Meta no longer lets new apps set up the older one.
 - Separate screens for Voiceover Studio / Video Editor / Image Generator: in the MVP these live inside the **Reel Studio** (per-stage re-run, script editor, storyboard, music picker).
 
 ## Quick start (local, no external services)
@@ -62,7 +62,7 @@ Or with Docker (Postgres, Redis, Celery worker + beat): `cp .env.example .env`, 
 A Hostinger **VPS** (KVM 2, Mumbai, *Ubuntu 24.04 with Docker*) runs the whole stack. Clone the repo onto the server and run `bash deploy/hostinger/install.sh`: it brings up HTTPS, Postgres, Redis, the workers and backups. Step by step, from the browser terminal: **`docs/HOSTINGER.md`**.
 
 ## Going live on Instagram
-1. Set up a Meta app with **Instagram API with Instagram Login** → `docs/API_INTEGRATIONS.md`.
+1. Set up a Meta app with **Instagram API with Unified Login** → `docs/API_INTEGRATIONS.md`.
 2. Give the API a public HTTPS URL and public media storage (S3/R2 or `PUBLIC_MEDIA_BASE_URL`): Meta downloads the MP4 itself.
 3. Open **Settings → Integrations → Instagram**. Enter the App ID and Secret (encrypted at rest), validate them, register the redirect URI and
    connect one or more accounts. Pick a default publishing account, then run **Test connection** (it checks the token, each permission and media access with Meta).

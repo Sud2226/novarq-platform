@@ -4,7 +4,7 @@ Nothing below is required to generate and render reels locally. Every integratio
 
 ## 1. Instagram (required to publish)
 
-The app uses Instagram API with Instagram Login for Business or Creator accounts. Configure the Meta app ID and secret, the exact callback URI shown in Settings, and the required publishing permissions. Keep `APP_SECRET_KEY` configured so OAuth tokens are encrypted at rest.
+The app uses Instagram API with Unified Login (`graph.facebook.com`) for Business or Creator accounts. Configure the App ID and App secret from *App settings → Basic*, the Unified Login Configuration ID (`config_id` in the dashboard's Login URL), the exact callback URI shown in Settings, and the required publishing permissions. Keep `APP_SECRET_KEY` configured so OAuth tokens are encrypted at rest.
 
 The renderer stores MP4 media locally or in S3-compatible storage. Meta must be able to fetch the final MP4 over public HTTPS. Use S3/R2 or `PUBLIC_MEDIA_BASE_URL`.
 

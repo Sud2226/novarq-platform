@@ -15,7 +15,8 @@ All variables are read by `backend/app/config.py` (pydantic-settings; a `.env` f
 | `MEDIA_ROOT` | backend/data/media | Local working storage |
 | `PUBLIC_MEDIA_BASE_URL` | — | Public HTTPS media base, or use S3 |
 | `S3_BUCKET`, `S3_REGION`, `S3_ENDPOINT_URL`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | — | S3-compatible storage |
-| `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET` | — | Meta app |
+| `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET` | — | Meta app (App settings → Basic) |
+| `INSTAGRAM_LOGIN_CONFIG_ID` | — | Unified Login configuration ID |
 | `INSTAGRAM_API_VERSION` | v26.0 | Graph API version |
 | `INSTAGRAM_SCOPES` | basic, content_publish, manage_insights | OAuth permissions |
 | `INSTAGRAM_DAILY_POST_CAP` | 50 | App-side posting cap |

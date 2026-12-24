@@ -18,20 +18,23 @@ from app.services import instagram as ig
 from tests.helpers import FakeGraph, approve, make_rendered_reel
 
 SECRET = "0123456789abcdef0123456789abcdef"
+CONFIG_ID = "555566667777"
+ID_A, ID_B = "17841499990000001", "17841499990000002"
 PROFILES = {
-    "TOK-A": {"id": "APPSCOPED-A", "user_id": "17841499990000001", "username": "tmi_mumbai", "name": "TMI Mumbai",
-              "account_type": "BUSINESS", "profile_picture_url": "https://cdn.example.com/a.jpg", "followers_count": 10, "media_count": 2},
-    "TOK-B": {"id": "APPSCOPED-B", "user_id": "17841499990000002", "username": "tmi_india", "name": "TMI India",
-              "account_type": "MEDIA_CREATOR", "followers_count": 20, "media_count": 5},
+    ID_A: {"id": ID_A, "username": "tmi_mumbai", "name": "TMI Mumbai",
+           "profile_picture_url": "https://cdn.example.com/a.jpg", "followers_count": 10, "media_count": 2},
+    ID_B: {"id": ID_B, "username": "tmi_india", "name": "TMI India", "followers_count": 20, "media_count": 5},
 }
+SHARED = {"TOK-A": [ID_A], "TOK-B": [ID_B], "TOK-AB": [ID_A, ID_B], "TOK-NONE": []}
+ALL_SCOPES = ["instagram_basic", "instagram_content_publish", "instagram_manage_insights"]
 
 
 class MetaFake(FakeGraph):
-    """Business Login + Graph fake with per-user tokens, a credential probe reply and the media/health endpoints."""
+    """Unified Login + Graph fake: per-login tokens, a credential check reply and the media/health endpoints."""
 
-    def __init__(self, probe_reply=(400, {"error_type": "OAuthException", "code": 400,
-                                          "error_message": "Matching code was not found or was already used"}),
-                 next_user="A", insights_error=None, publish_limit_error=None, me_error=None, **kw):
+    def __init__(self, probe_reply=(200, {"access_token": "987654321012345|APPTOKEN", "token_type": "bearer"}),
+                 next_user="A", insights_error=None, publish_limit_error=None, me_error=None, expires_at=0, **kw):
+        self.expires_at = expires_at
         super().__init__(**kw)
         self.probe_reply, self.next_user = probe_reply, next_user
         self.insights_error, self.publish_limit_error, self.me_error = insights_error, publish_limit_error, me_error
@@ -47,22 +50,25 @@ class MetaFake(FakeGraph):
         if host == "cdn.example.com" and path.startswith("/media/"):
             f = storage.local_path(path[len("/media/"):])
             return httpx.Response(200, text=f.read_text()) if f.exists() else httpx.Response(404)
-        if path == "/oauth/access_token":
-            if params.get("code") == "time-machine-credential-check":
+        if path.endswith("/oauth/access_token"):
+            if params.get("grant_type") == "client_credentials":
                 return httpx.Response(self.probe_reply[0], json=self.probe_reply[1])
             if params.get("client_secret") != self.expected_secret:
-                return httpx.Response(400, json={"error_type": "OAuthException", "code": 400, "error_message": "Error validating client secret"})
-            return httpx.Response(200, json={"data": [{"access_token": f"SHORT-{self.next_user}", "user_id": f"APPSCOPED-{self.next_user}",
-                                                       "permissions": "instagram_business_basic,instagram_business_content_publish,instagram_business_manage_insights"}]})
-        if path == "/access_token":
-            return httpx.Response(200, json={"access_token": params["access_token"].replace("SHORT-", "TOK-"), "expires_in": 5183944})
+                return httpx.Response(400, json={"error": {"message": "Error validating client secret.", "type": "OAuthException", "code": 1}})
+            if params.get("grant_type") == "fb_exchange_token":
+                return httpx.Response(200, json={"access_token": "TOK-B", "expires_in": 5183944})
+            return httpx.Response(200, json={"access_token": f"TOK-{self.next_user}", "token_type": "bearer"})
+        if path.endswith("/debug_token"):
+            return httpx.Response(200, json={"data": {"is_valid": True, "expires_at": self.expires_at, "scopes": ALL_SCOPES}})
         tok = params.get("access_token", "")
-        if tok not in PROFILES:
+        if tok not in SHARED:
             return httpx.Response(400, json={"error": {"message": "Error validating access token: session invalid", "type": "OAuthException", "code": 190}})
-        if path.endswith("/me"):
+        if path.endswith("/me/assigned_instagram_accounts"):
             if self.me_error:
                 return httpx.Response(400, json={"error": self.me_error})
-            return httpx.Response(200, json=PROFILES[tok])
+            return httpx.Response(200, json={"data": [{"id": i, "username": PROFILES[i]["username"]} for i in SHARED[tok]]})
+        if path.rsplit("/", 1)[-1] in SHARED[tok]:
+            return httpx.Response(200, json=PROFILES[path.rsplit("/", 1)[-1]])
         if path.endswith("/content_publishing_limit"):
             if self.publish_limit_error:
                 return httpx.Response(403, json={"error": self.publish_limit_error})
@@ -101,7 +107,7 @@ def clean_integration():
 
 
 def save_db_creds(client, **extra):
-    r = client.put("/api/integrations/instagram/config", json={"app_id": "987654321012345", "app_secret": SECRET, **extra})
+    r = client.put("/api/integrations/instagram/config", json={"app_id": "987654321012345", "app_secret": SECRET, "config_id": CONFIG_ID, **extra})
     assert r.status_code == 200, r.text
     return r.json()
 
@@ -120,8 +126,8 @@ def test_env_credentials_keep_working_and_secret_never_returned(client):
     assert cfg["source"] == "environment" and cfg["app_id"] == "123456"
     assert cfg["app_secret_configured"] is True and "app-secret" not in str(cfg)
     assert cfg["redirect_uri"].endswith("/api/instagram/callback")
-    assert [s["scope"] for s in cfg["scopes"]] == ["instagram_business_basic", "instagram_business_content_publish",
-                                                   "instagram_business_manage_insights"]
+    assert [s["scope"] for s in cfg["scopes"]] == ["instagram_basic", "instagram_content_publish",
+                                                   "instagram_manage_insights"]
 
 
 def test_database_credentials_override_env_only_as_a_pair_and_are_encrypted(client):
@@ -145,7 +151,9 @@ def test_database_credentials_override_env_only_as_a_pair_and_are_encrypted(clie
 
 @pytest.mark.parametrize("body,needle", [
     ({"app_id": "abc", "app_secret": SECRET}, "number"),
-    ({"app_id": "987654321012345", "app_secret": "short"}, "incomplete"),
+    ({"app_id": "987654321012345", "app_secret": "short"}, "32 characters"),
+    ({"app_id": "987654321012345", "app_secret": "EAAB" + "x" * 300}, "access token"),
+    ({"app_id": "987654321012345", "app_secret": "g" * 32}, "0–9 and a–f"),
     ({"api_version": "26"}, "v26.0"),
     ({"public_base_url": "http://srv2290730.hstgr.cloud"}, "https"),
     ({"public_base_url": "https://srv2290730.hstgr.cloud/somewhere"}, "domain"),
@@ -153,6 +161,13 @@ def test_database_credentials_override_env_only_as_a_pair_and_are_encrypted(clie
 def test_config_validation_messages(client, body, needle):
     r = client.put("/api/integrations/instagram/config", json=body)
     assert r.status_code == 422 and needle in r.json()["detail"]
+    if body.get("app_secret"):
+        assert body["app_secret"] not in r.text  # a mistyped secret is never echoed back
+
+
+def test_schema_errors_are_readable_and_do_not_echo_input(client):
+    r = client.put("/api/integrations/instagram/config", json={"app_id": "1" * 60})
+    assert r.status_code == 422 and isinstance(r.json()["detail"], str) and "1" * 60 not in r.text
 
 
 def test_domain_edit_regenerates_redirect_uri(client):
@@ -174,21 +189,21 @@ def test_integration_settings_require_the_admin_token(client, monkeypatch):
 
 
 # ------------------------------------------------------------------ validation + statuses
-def test_validate_recognised_then_rejected(client, monkeypatch):
+def test_validate_verified_then_rejected(client, monkeypatch):
     save_db_creds(client)
     assert client.get("/api/integrations/instagram/status").json()["status"] == "credentials_saved"
     g = MetaFake()
     monkeypatch.setattr(ig, "http_client", g.client)
     res = client.post("/api/integrations/instagram/validate").json()
-    assert res["result"]["status"] == "app_recognised"
+    assert res["result"]["status"] == "verified" and "APPTOKEN" not in str(res)
     assert client.get("/api/integrations/instagram/status").json()["status"] == "awaiting_authorization"
-    g.probe_reply = (400, {"error_type": "OAuthException", "code": 400, "error_message": "Invalid platform app"})
+    g.probe_reply = (400, {"error": {"message": "Error validating client secret.", "type": "OAuthException", "code": 1}})
     res = client.post("/api/integrations/instagram/validate").json()
     assert res["result"]["status"] == "rejected"
     st = client.get("/api/integrations/instagram/status").json()
-    assert st["status"] == "validation_failed" and "Invalid platform app" in st["detail"]
+    assert st["status"] == "validation_failed" and "Error validating client secret" in st["detail"]
     # A new secret resets the old verdict
-    client.put("/api/integrations/instagram/config", json={"app_secret": SECRET[::-1]})
+    client.put("/api/integrations/instagram/config", json={"app_secret": "f" * 32})
     assert client.get("/api/integrations/instagram/status").json()["status"] == "credentials_saved"
 
 
@@ -227,8 +242,8 @@ def test_oauth_with_db_credentials_multi_account_default_and_reauth(client, monk
     mine = {a["username"]: a for a in st["accounts"] if a["ig_user_id"].startswith("178414999900000")}
     assert set(mine) == {"tmi_mumbai", "tmi_india"}
     a, b = mine["tmi_mumbai"], mine["tmi_india"]
-    assert a["profile_picture_url"] == "https://cdn.example.com/a.jpg" and a["token_days_left"] >= 59
-    assert {p["scope"]: p["status"] for p in a["permissions"]}["instagram_business_content_publish"] == "granted"
+    assert a["profile_picture_url"] == "https://cdn.example.com/a.jpg" and a["token_expires_at"] is None
+    assert {p["scope"]: p["status"] for p in a["permissions"]}["instagram_content_publish"] == "granted"
     with session_scope() as s:
         tok = s.get(InstagramAccount, b["id"]).access_token_enc
         assert "TOK-B" not in tok and decrypt_token(tok) == "TOK-B"  # token stored against the right account
@@ -260,7 +275,7 @@ def test_callback_rejects_bad_replayed_or_stale_state(client, monkeypatch):
 
 
 def test_wrong_secret_fails_at_exchange_and_saves_nothing(client, monkeypatch):
-    client.put("/api/integrations/instagram/config", json={"app_id": "987654321012345", "app_secret": "f" * 32})
+    client.put("/api/integrations/instagram/config", json={"app_id": "987654321012345", "app_secret": "f" * 32, "config_id": CONFIG_ID})
     g = MetaFake()
     monkeypatch.setattr(ig, "http_client", g.client)
     r, _ = connect(client, g, "A")
@@ -293,6 +308,58 @@ def test_disconnect_cancels_scheduled_posts_and_moves_default(client, monkeypatc
     assert defaults and defaults[0] != "tmi_mumbai"
 
 
+def test_configuration_id_is_required_parsed_and_tied_to_its_app(client, monkeypatch):
+    base = "/api/integrations/instagram"
+    client.put(f"{base}/config", json={"app_id": "987654321012345", "app_secret": SECRET})
+    st = client.get(f"{base}/status").json()  # the environment's configuration is not mixed with a database app
+    assert st["status"] == "configuration_incomplete" and "Configuration ID" in st["detail"]
+    assert client.get("/api/instagram/connect").status_code == 409
+    login_url = f"https://www.facebook.com/dialog/oauth?client_id=1&config_id={CONFIG_ID}&response_type=code"
+    assert client.put(f"{base}/config", json={"config_id": login_url}).json()["config_id"] == CONFIG_ID
+    bad = client.put(f"{base}/config", json={"config_id": "not-a-number"})
+    assert bad.status_code == 422 and "Configuration ID" in bad.json()["detail"]
+    assert client.put(f"{base}/config", json={"app_id": "222222222222222", "app_secret": SECRET}).json()["config_id"] == ""
+
+
+def test_one_login_connects_every_shared_account(client, monkeypatch):
+    save_db_creds(client)
+    g = MetaFake()
+    monkeypatch.setattr(ig, "http_client", g.client)
+    r, url = connect(client, g, "AB")
+    q = parse_qs(urlparse(url).query)
+    assert url.startswith("https://www.facebook.com/dialog/oauth?") and q["config_id"] == [CONFIG_ID] and "scope" not in q
+    assert "tmi_mumbai" in r.headers["location"] and "tmi_india" in r.headers["location"]
+    with session_scope() as s:
+        for i in (ID_A, ID_B):
+            a = s.scalar(select(InstagramAccount).where(InstagramAccount.ig_user_id == i))
+            assert a.active and decrypt_token(a.access_token_enc) == "TOK-AB"
+    r, _ = connect(client, g, "NONE")
+    assert "error=" in r.headers["location"] and "No+Instagram+account" in r.headers["location"]
+
+
+def test_expiring_token_is_renewed_and_old_settings_are_mapped(client, monkeypatch):
+    from app.services import scheduler
+    from app.services.ig_config import resolve
+
+    monkeypatch.setattr(get_settings(), "instagram_scopes", "instagram_business_basic,instagram_business_content_publish")
+    monkeypatch.setattr(get_settings(), "instagram_graph_host", "https://graph.instagram.com")
+    save_db_creds(client)
+    cfg = resolve()
+    assert cfg.graph_host == "https://graph.facebook.com" and cfg.scopes == ["instagram_basic", "instagram_content_publish"]
+    g = MetaFake(expires_at=int((datetime.now(timezone.utc) + timedelta(days=5)).timestamp()))
+    monkeypatch.setattr(ig, "http_client", g.client)
+    connect(client, g, "B")
+    with session_scope() as s:
+        a = s.scalar(select(InstagramAccount).where(InstagramAccount.ig_user_id == ID_B))
+        a.token_refreshed_at = datetime.now(timezone.utc) - timedelta(days=3)
+    assert scheduler.refresh_tokens() == 1
+    call = next(c for c in g.calls if c[2].get("grant_type") == "fb_exchange_token")
+    assert call[1].startswith("graph.facebook.com/") and call[2]["set_token_expires_in_60_days"] == "true"
+    with session_scope() as s:
+        a = s.scalar(select(InstagramAccount).where(InstagramAccount.ig_user_id == ID_B))
+        assert (a.token_expires_at.replace(tzinfo=timezone.utc) - datetime.now(timezone.utc)).days >= 58
+
+
 # ------------------------------------------------------------------ test connection
 def _connected(client, monkeypatch, **fake_kw):
     save_db_creds(client)
@@ -315,6 +382,19 @@ def test_test_connection_all_green(client, monkeypatch):
     perms = {p["scope"]: p["status"] for p in res["account"]["permissions"]}
     assert set(perms.values()) == {"verified"}
     assert client.get("/api/integrations/instagram/status").json()["status"] == "connected"
+
+
+def test_domain_check_works_behind_the_platform_sign_in():
+    from app.services.ig_config import resolve
+    from app.services.ig_integration import _domain_check
+
+    def gateway(callback):
+        return httpx.Client(transport=httpx.MockTransport(
+            lambda req: callback if req.url.path.endswith("/api/instagram/callback") else httpx.Response(401, json={"detail": "Not signed in"})))
+
+    ok = httpx.Response(303, headers={"location": "https://x.example/timemachine/settings/integrations/instagram?error=state"})
+    assert _domain_check(resolve(), gateway(ok))["status"] == "pass"
+    assert _domain_check(resolve(), gateway(httpx.Response(404)))["status"] == "fail"
 
 
 def test_revoked_token_is_reported_and_blocks_publishing(client, monkeypatch):
@@ -352,7 +432,7 @@ def test_missing_publish_permission_fails_the_test(client, monkeypatch):
     by = {c["id"]: c for c in res["checks"]}
     assert res["ok"] is False and by["perm_publish"]["status"] == "fail"
     perms = {p["scope"]: p["status"] for p in res["account"]["permissions"]}
-    assert perms["instagram_business_content_publish"] == "missing" and perms["instagram_business_basic"] == "verified"
+    assert perms["instagram_content_publish"] == "missing" and perms["instagram_basic"] == "verified"
     assert client.get("/api/integrations/instagram/status").json()["status"] == "integration_error"
 
 
@@ -370,8 +450,8 @@ def test_publishing_uses_database_api_version(client, monkeypatch):
     save_db_creds(client, api_version="v25.0")
     g, a = _connected(client, monkeypatch)
     client.post("/api/integrations/instagram/test", json={"account_id": a["id"]})
-    graph = [c[1] for c in g.calls if c[1].startswith("graph.instagram.com/v")]
-    assert graph and all(p.startswith("graph.instagram.com/v25.0/") for p in graph)
+    graph = [c[1] for c in g.calls if c[1].startswith("graph.facebook.com/v")]
+    assert graph and all(p.startswith("graph.facebook.com/v25.0/") for p in graph)
 
 
 # ------------------------------------------------------------------ migration, rotation, logs
@@ -386,7 +466,7 @@ def test_migration_upgrades_an_old_schema_without_losing_rows(tmp_path):
         c.execute(text("CREATE TABLE oauth_states (state VARCHAR(80) PRIMARY KEY, created_at TIMESTAMP, used BOOLEAN)"))
         c.execute(text("INSERT INTO instagram_accounts (id, ig_user_id, username, access_token_enc, scopes, active) "
                        "VALUES (7, '1784', 'legacy', 'enc', '[]', 1)"))
-    assert migrations.run(eng) == [1, 2]
+    assert migrations.run(eng) == [1, 2, 3]
     assert migrations.run(eng) == []  # idempotent
     cols = {c["name"] for c in inspect(eng).get_columns("instagram_accounts")}
     assert {"is_default", "profile_picture_url", "reauth_required", "permission_checks", "app_id"} <= cols

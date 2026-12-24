@@ -72,13 +72,15 @@ def test_oauth_connect_and_callback_store_encrypted_token(client, monkeypatch):
     monkeypatch.setattr(ig, "http_client", g.client)
     url = client.get("/api/instagram/connect").json()["url"]
     q = parse_qs(urlparse(url).query)
-    assert q["scope"][0].startswith("instagram_business_basic") and q["response_type"] == ["code"]
+    assert url.startswith("https://www.facebook.com/dialog/oauth?")
+    assert q["config_id"] == ["111122223333"] and "scope" not in q and q["response_type"] == ["code"]
     state = q["state"][0]
     r = client.get("/api/instagram/callback", params={"code": "AUTHCODE#_", "state": state}, follow_redirects=False)
     assert r.status_code in (302, 303, 307) and "connected=timemachineindia" in r.headers["location"]
     with session_scope() as s:
         a = s.scalar(select(InstagramAccount).where(InstagramAccount.ig_user_id == "17841400000000001"))
         assert a and "LONG-LIVED-TOKEN" not in a.access_token_enc
+        assert a.token_expires_at is None  # this configuration issues tokens that never expire
     replay = client.get("/api/instagram/callback", params={"code": "AUTHCODE", "state": state}, follow_redirects=False)
     assert "error=" in replay.headers["location"]  # state is single-use
 

@@ -49,7 +49,7 @@ export default function InstagramIntegration() {
 
   const steps = useMemo(() => {
     if (!c || !s) return null;
-    const creds = !!c.app_id && c.app_secret_configured && !c.secret_error;
+    const creds = !!c.app_id && c.app_secret_configured && !!c.config_id && !c.secret_error;
     const v = c.validation?.status;
     const validated = v === "app_recognised" || v === "verified";
     const anyConnected = active.length > 0;
@@ -116,13 +116,15 @@ export default function InstagramIntegration() {
           </ol>
         </Step>
 
-        <Step n={2} state={steps[1]} open={current === 1} title="Configure Instagram API with Instagram Login" sub="Add the product, add your account as a tester, note the Instagram app credentials">
+        <Step n={2} state={steps[1]} open={current === 1} title="Set up Unified login in Meta" sub="Create a login configuration, add your account as a tester">
           <ol>
-            <li>In the app dashboard, add the <b>Instagram</b> product and open <span className="kbd">API setup with Instagram login</span>.</li>
-            <li>Under <b>Business login settings</b>, find the <b>Instagram app ID</b> and <b>Instagram app secret</b>. These are different from the Facebook App ID at the top of the dashboard.</li>
-            <li>While the app is in Development mode, add your Instagram professional (Business or Creator) account under <span className="kbd">App roles → Roles → Instagram testers</span>, then accept the invite in the Instagram app (Settings → Website permissions → Apps and websites → Tester invites).</li>
+            <li>Connect the app to a <b>business portfolio</b>. Meta shows the Unified login setup only for apps owned by one.</li>
+            <li>Open <span className="kbd">Use cases → Manage messaging &amp; content on Instagram → Customize → API setup with Unified login</span>.</li>
+            <li>Choose <b>Create new configuration</b> and keep the system-user access token. Check that it includes the required permissions below, then choose <b>Use this configuration</b>. Leave the redirect URL for step 6.</li>
+            <li>While the app is in Development mode, choose <b>Add account</b> under <b>Generate access tokens</b> and invite your Instagram professional (Business or Creator) account. Accept on instagram.com: Settings → Website permissions → Apps and websites → Tester invites.</li>
+            <li>You don't need to generate or paste an access token. The studio gets its own when you connect in step 7.</li>
           </ol>
-          <h3 style={{ margin: "12px 0 8px" }}>Permissions this studio requests</h3>
+          <h3 style={{ margin: "12px 0 8px" }}>Permissions this studio needs in the configuration</h3>
           <div className="scopes">
             {c.scopes.map((p: any) => (
               <div className="scope" key={p.scope}>
@@ -133,10 +135,10 @@ export default function InstagramIntegration() {
               </div>
             ))}
           </div>
-          <p className="small muted">A permission is shown as granted only after Meta confirms it, either in the login response or in a live API call (step 9).</p>
+          <p className="small muted">A permission is shown as granted only after Meta confirms it, either right after login or in a live API call (step 9).</p>
         </Step>
 
-        <Step n={3} state={steps[2]} open={current === 2} title="Enter the Meta App ID and App Secret" sub={c.app_id ? `App ID ${c.app_id} · ${c.source === "database" ? "saved in the studio (encrypted)" : "from server environment"}` : "Stored encrypted in the database, never shown again"}>
+        <Step n={3} state={steps[2]} open={current === 2} title="Enter the App ID, App Secret and Configuration ID" sub={c.app_id ? `App ID ${c.app_id} · ${c.source === "database" ? "saved in the studio (encrypted)" : "from server environment"}` : "Stored encrypted in the database, never shown again"}>
           <CredentialsForm c={c} onSaved={reload} />
         </Step>
 
@@ -150,8 +152,8 @@ export default function InstagramIntegration() {
 
         <Step n={6} state={steps[5]} open={current === 5} title="Register the redirect URI in the Meta developer console" sub="Must match exactly, character for character">
           <ol>
-            <li>In <span className="kbd">Instagram → API setup with Instagram login → 3. Set up Instagram business login</span>, open <b>Business login settings</b>.</li>
-            <li>Paste the URI into <b>OAuth redirect URIs</b> and save:</li>
+            <li>Open <span className="kbd">Use cases → Manage messaging &amp; content on Instagram → Customize → API setup with Unified login</span> and find <b>Redirect URL</b> under your configuration.</li>
+            <li>Paste this URI, then choose <b>Save</b>:</li>
           </ol>
           <CopyField value={c.redirect_uri} />
           <p className="small muted">Meta's dashboard sometimes adds a trailing slash. Check that the saved entry matches the line above exactly.</p>
@@ -161,8 +163,8 @@ export default function InstagramIntegration() {
           </label>
         </Step>
 
-        <Step n={7} state={steps[6]} open={current === 6} title="Connect an Instagram account" sub={active.length ? `${active.length} connected` : "You'll sign in on instagram.com. This studio never sees your password."}>
-          <p className="small muted" style={{ marginTop: 0 }}>You'll be sent to Instagram to approve the permissions above, then brought back here. The studio stores only an encrypted access token.</p>
+        <Step n={7} state={steps[6]} open={current === 6} title="Connect an Instagram account" sub={active.length ? `${active.length} connected` : "You'll sign in on Meta's site. This studio never sees your password."}>
+          <p className="small muted" style={{ marginTop: 0 }}>You'll be sent to Meta to sign in, choose your business portfolio and select the Instagram accounts to share, then brought back here. Every account you select is connected. The studio stores only an encrypted access token.</p>
           <ConnectButton disabled={!s || ["not_configured", "configuration_incomplete", "validation_failed"].includes(s.status)} label={active.length ? "Connect another account" : "Connect Instagram account"} />
         </Step>
 
@@ -184,7 +186,7 @@ function Head() {
       <div>
         <div className="crumbs"><Link href="/settings">Settings</Link> / Integrations / Instagram</div>
         <h1>INSTAGRAM INTEGRATION</h1>
-        <p className="muted">Instagram API with Instagram Login (Business Login for Instagram). Configure it here; no server files to edit.</p>
+        <p className="muted">Instagram API with Unified Login. Configure it here; no server files to edit.</p>
       </div>
     </div>
   );
@@ -211,14 +213,21 @@ function Step({ n, state, open, title, sub, children }: { n: number; state: Step
 function CredentialsForm({ c, onSaved }: { c: any; onSaved: () => void }) {
   const [appId, setAppId] = useState(c.source === "database" ? c.app_id : "");
   const [secret, setSecret] = useState("");
+  const [configId, setConfigId] = useState(c.config_id || "");
   const [show, setShow] = useState(false);
   const [version, setVersion] = useState(c.api_version);
   const [saved, setSaved] = useState("");
-  const idErr = appId && !/^\d{6,20}$/.test(appId.trim()) ? "Digits only: the Instagram App ID is a 6–20 digit number." : "";
-  const secretErr = secret && (secret.trim().length < 16 || /\s/.test(secret.trim())) ? "Looks incomplete. Use Show → copy in the Meta dashboard." : "";
+  const idErr = appId && !/^\d{6,20}$/.test(appId.trim()) ? "Digits only: the App ID is a 6–20 digit number." : "";
+  const sv = secret.trim();
+  const secretErr = !sv ? "" : /^(EAA|IGAA|IGQ|IGAB)/.test(sv) || sv.length > 64
+    ? "That's an access token, not the App Secret. Use the 32-character App secret from App settings → Basic (Show → copy)."
+    : !/^[0-9a-fA-F]{32}$/.test(sv) ? `The App Secret is exactly 32 characters (0–9, a–f). This is ${sv.length}.` : "";
   const verErr = version && !/^v\d{2,3}\.0$/.test(version.trim()) ? "Format: v26.0" : "";
+  const cid = configId.trim();
+  const cfgErr = !cid || /^\d{6,24}$/.test(cid) || /[?&]config_id=\d{6,24}(&|$)/.test(cid) ? "" : "Paste the number, or the whole Login URL that contains config_id=.";
   const needSecret = !(c.source === "database" && c.app_secret_configured);
-  const canSave = appId.trim() && !idErr && !secretErr && !verErr && (secret.trim() || !needSecret);
+  const usingEnv = !appId.trim() && !sv && c.source === "environment"; // only the configuration ID is being saved
+  const canSave = cid && !cfgErr && !idErr && !secretErr && !verErr && (usingEnv || (appId.trim() && (sv || !needSecret)));
   return (
     <div className="col">
       {c.source === "environment" && (
@@ -228,11 +237,11 @@ function CredentialsForm({ c, onSaved }: { c: any; onSaved: () => void }) {
       )}
       {c.secret_error && <div className="alert bad small" style={{ margin: 0 }}>{c.secret_error}</div>}
       <div className="form f2">
-        <label>Instagram App ID
+        <label>App ID
           <input inputMode="numeric" autoComplete="off" value={appId} placeholder={c.app_id || "e.g. 990602627938098"} onChange={(e) => setAppId(e.target.value.replace(/\s/g, ""))} />
-          {idErr ? <span className="field-err">{idErr}</span> : <span className="field-hint">From Business login settings. Not secret.</span>}
+          {idErr ? <span className="field-err">{idErr}</span> : <span className="field-hint">From App settings → Basic. Not secret.</span>}
         </label>
-        <label>Instagram App Secret
+        <label>App Secret
           <span className="secret">
             <input type={show ? "text" : "password"} autoComplete="new-password" spellCheck={false} value={secret}
               placeholder={c.app_secret_configured ? `${c.app_secret_masked || "••••••••"} (saved, leave blank to keep)` : "Paste the app secret"}
@@ -240,6 +249,10 @@ function CredentialsForm({ c, onSaved }: { c: any; onSaved: () => void }) {
             <button type="button" onClick={() => setShow(!show)} aria-label={show ? "Hide secret" : "Show secret"}>{show ? "Hide" : "Show"}</button>
           </span>
           {secretErr ? <span className="field-err">{secretErr}</span> : <span className="field-hint">Encrypted with the server key before it's stored. It's never sent back to the browser.</span>}
+        </label>
+        <label>Configuration ID
+          <input autoComplete="off" spellCheck={false} value={configId} placeholder="Paste the ID or the whole Login URL" onChange={(e) => setConfigId(e.target.value)} />
+          {cfgErr ? <span className="field-err">{cfgErr}</span> : <span className="field-hint">The config_id in the Login URL, from API setup with Unified login. Not secret.</span>}
         </label>
       </div>
       <details>
@@ -253,12 +266,12 @@ function CredentialsForm({ c, onSaved }: { c: any; onSaved: () => void }) {
       </details>
       <div className="row gap">
         <ActionButton kind="primary" disabled={!canSave} onClick={async () => {
-          await api(`${BASE}/config`, { method: "PUT", json: { app_id: appId.trim(), app_secret: secret.trim() || null, api_version: version.trim() !== c.api_version ? version.trim() : null } });
+          await api(`${BASE}/config`, { method: "PUT", json: { app_id: usingEnv ? null : appId.trim(), app_secret: sv || null, config_id: cid, api_version: version.trim() !== c.api_version ? version.trim() : null } });
           setSecret(""); setShow(false); setSaved("Saved. Next: validate with Meta."); onSaved();
         }}>Save credentials</ActionButton>
         {c.db_credentials_present && c.env_credentials_present && (
           <ActionButton kind="ghost" confirm="Stop using the credentials saved here and go back to INSTAGRAM_APP_ID / INSTAGRAM_APP_SECRET from the server environment?"
-            onClick={async () => { await api(`${BASE}/config`, { method: "PUT", json: { clear_credentials: true } }); setAppId(""); onSaved(); }}>
+            onClick={async () => { await api(`${BASE}/config`, { method: "PUT", json: { clear_credentials: true } }); setAppId(""); setConfigId(""); onSaved(); }}>
             Use server environment instead
           </ActionButton>
         )}
@@ -275,13 +288,13 @@ function ValidatePanel({ c, onDone }: { c: any; onDone: () => void }) {
   return (
     <div className="col">
       <p className="small muted" style={{ margin: 0 }}>
-        The server asks Meta's token endpoint about this App ID and Secret. Meta offers no way to check an app secret on its own, so the result says exactly how far Meta confirmed it. The secret is fully proven the first time an account connects.
+        The server asks Meta to confirm this App ID and App Secret. The Configuration ID is checked when you connect an account in step 7.
       </p>
       {v.status && v.status !== "never" && (
         <div className={`alert ${tone} small`} style={{ margin: 0 }}>
           <b>{VALIDATION_LABEL[v.status]}</b>{v.validated_at && <span className="muted"> · {fmtDate(v.validated_at)}</span>}
           {v.message && <div>{v.message}</div>}
-          {v.secret_verified_at && <div className="muted">Secret confirmed in a real connection on {fmtDate(v.secret_verified_at)}.</div>}
+          {v.secret_verified_at && <div className="muted">App Secret confirmed on {fmtDate(v.secret_verified_at)}.</div>}
         </div>
       )}
       {res?.result?.status === "error" && v.status !== "error" && <div className="alert warn small" style={{ margin: 0 }}>{res.result.message}</div>}
@@ -308,7 +321,7 @@ function RedirectPanel({ c, onSaved }: { c: any; onSaved: () => void }) {
   }, [domain]);
   return (
     <div className="col">
-      <p className="small muted" style={{ margin: 0 }}>Generated from the studio's public domain. Instagram sends you back to this address after you approve access.</p>
+      <p className="small muted" style={{ margin: 0 }}>Generated from the studio's public domain. Meta sends you back to this address after you approve access.</p>
       <CopyField value={c.redirect_uri} />
       <details>
         <summary className="small muted" style={{ cursor: "pointer" }}>Change domain (source: {c.public_base_url_source})</summary>
@@ -378,14 +391,14 @@ function Accounts({ accounts, onChange, onTest }: { accounts: any[]; onChange: (
           {a.last_error && <div className="alert bad small" style={{ margin: 0 }}>{a.last_error}</div>}
           {a.app_mismatch && <div className="alert warn small" style={{ margin: 0 }}>Connected through a different Meta app than the one configured now. Reauthorize to move it to the current app.</div>}
           <div className="acct-facts">
-            <div><span>Token expires</span>{a.token_expires_at ? `${fmtDate(a.token_expires_at, false)} (${a.token_days_left}d)` : "—"}</div>
+            <div><span>Token expires</span>{a.token_expires_at ? `${fmtDate(a.token_expires_at, false)} (${a.token_days_left}d)` : a.status === "connected" ? "Never" : "—"}</div>
             <div><span>Last sync</span>{fmtDate(a.last_sync_at)}</div>
             <div><span>Followers</span>{fmtNum(a.followers_count)}</div>
             <div><span>Last published</span>{a.last_published ? (a.last_published.permalink ? <a href={a.last_published.permalink} target="_blank" rel="noreferrer">{fmtDate(a.last_published.published_at, false)}</a> : fmtDate(a.last_published.published_at, false)) : "—"}</div>
           </div>
           <div className="perm-chips">
             {a.permissions.map((p: any) => (
-              <span key={p.scope} title={p.detail || ""}><Badge value={`${p.scope.replace("instagram_business_", "")}: ${PERM_LABEL[p.status]}`} tone={PERM_TONE[p.status]} /></span>
+              <span key={p.scope} title={p.detail || ""}><Badge value={`${p.scope.replace("instagram_", "")}: ${PERM_LABEL[p.status]}`} tone={PERM_TONE[p.status]} /></span>
             ))}
           </div>
           {confirming === a.id ? (
