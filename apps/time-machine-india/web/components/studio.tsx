@@ -26,6 +26,8 @@ export const STEPS: Record<string, [string, string][]> = {
 STEPS.story = STEPS.carousel;
 
 export const usd = (n: number | null | undefined) => (n == null ? "price unknown" : n < 0.01 ? "under $0.01" : `about $${n.toFixed(2)}`);
+/** Small amounts keep enough digits to be more than "$0.00". */
+export const money = (n: number) => (n > 0 && n < 0.01 ? "under $0.01" : `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
 export const secs = (n: number) => `${Number(n.toFixed(1))} s`;
 export const post = (path: string, json: any = {}) => api(`/api/studio/${path}`, { method: "POST", json });
 

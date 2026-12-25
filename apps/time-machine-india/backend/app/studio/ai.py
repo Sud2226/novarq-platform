@@ -26,18 +26,15 @@ def available() -> bool:
     return llm.engine_label() != "offline"
 
 
-def ask(user: str, project: StudioProject | None, actor: str, pictures: list[str] | None = None, max_tokens: int = 8000) -> dict:
+def ask(user: str, project: StudioProject | None, actor: str, pictures: list[str] | None = None, max_tokens: int = 8000, area: str = "studio") -> dict:
     if not available():
         raise AIError("This step needs an AI provider for text. Add an xAI, Anthropic or OpenAI key on the server.")
     usage.check_budget()
     pid = project.id if project else None
     try:
-        data = llm.complete_json(BASE, user, max_tokens=max_tokens, **({"images": pictures} if pictures else {}))
+        return usage.text(BASE, user, area=area, username=actor, project_id=pid, max_tokens=max_tokens, **({"images": pictures} if pictures else {}))
     except (llm.LLMError, llm.LLMUnavailable) as e:
-        usage.record("text", llm.engine_label(), pid, actor, error=str(e))
         raise AIError(str(e)) from e
-    usage.record("text", llm.engine_label(), pid, actor, estimate=usage.TEXT_CALL)
-    return data
 
 
 def text(v, limit: int = 2000) -> str:

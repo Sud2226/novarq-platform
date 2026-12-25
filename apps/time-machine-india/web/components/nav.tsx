@@ -15,7 +15,7 @@ const LINKS: [string, string, string][] = [
   ["/brand", "Brand Kit", "brand"], ["/settings", "Settings", "settings"],
 ];
 
-const LIBRARY: [string, string, string][] = [["/projects", "My projects", "folder"], ["/long-form", "Long videos", "film"], ["/carousel-studio", "Carousel studio", "carousel"]];
+const LIBRARY: [string, string, string][] = [["/projects", "My projects", "folder"], ["/long-form", "Long videos", "film"], ["/carousel-studio", "Carousel studio", "carousel"], ["/spending", "API spending", "money"]];
 
 const TREND_LINKS: [string, string][] = [
   ["/trends", "Viral Dashboard"], ["/trends/instagram", "Instagram Trends"], ["/trends/india", "India Trending"], ["/trends/nostalgia", "Nostalgia Trends"],

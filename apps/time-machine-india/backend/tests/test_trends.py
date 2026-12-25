@@ -593,7 +593,7 @@ def test_migration_adds_columns_to_an_existing_database(tmp_path):
         c.execute(text("CREATE TABLE episodes (id INTEGER PRIMARY KEY, title VARCHAR)"))
         c.execute(text("CREATE TABLE reels (id INTEGER PRIMARY KEY, title VARCHAR)"))
         c.execute(text("INSERT INTO episodes VALUES (1, 'Old')"))
-    assert migrations.run(e) == [1, 2, 3, 4, 5] and migrations.run(e) == []
+    assert migrations.run(e) == [1, 2, 3, 4, 5, 6] and migrations.run(e) == []
     with e.begin() as c:
         assert c.execute(text("SELECT title, language FROM episodes")).one() == ("Old", "en")
         assert {"trend_topic_id", "predicted_score"} <= {x["name"] for x in inspect(c).get_columns("reels")}

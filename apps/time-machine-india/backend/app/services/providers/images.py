@@ -90,7 +90,22 @@ def openai_image(prompt: str, client: httpx.Client | None = None) -> np.ndarray:
             client.close()
 
 
-def scene_image(scene: dict, seed: int) -> tuple[np.ndarray, str, dict]:
+def scene_image(scene: dict, seed: int, area: str = "series") -> tuple[np.ndarray, str, dict]:
+    """A picture for a series or trend scene. Every paid request is written down."""
+    from ...studio import usage
+
+    paid = get_settings().resolved_images() in ("openai", "xai") and bool(scene.get("image_prompt"))
+    try:
+        img, engine, info = _scene_image(scene, seed)
+    except ImageError as exc:
+        usage.record("image", engine_label(), None, "", error=str(exc), area=area)
+        raise
+    if paid:
+        usage.record("image", engine_label(), None, "", estimate=usage.image_price(), actual=info.get("cost_usd"), error=info.get("warning", ""), area=area)
+    return img, engine, info
+
+
+def _scene_image(scene: dict, seed: int) -> tuple[np.ndarray, str, dict]:
     """Returns (BGR image at canvas size, engine used, {"cost_usd", "warning"} when there is something to report)."""
     engine, info = get_settings().resolved_images(), {}
     if engine == "openai" and scene.get("image_prompt"):

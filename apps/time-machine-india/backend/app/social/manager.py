@@ -84,7 +84,7 @@ def advise(db: Session, who: Me) -> dict:
     d = ai.ask(f"""You advise a small team on what to post next. Work only from this data:
 <document>{json.dumps(data, ensure_ascii=False, default=str)}</document>
 Where the data says there isn't enough yet, say so and give a sensible next step instead of a conclusion. Never state a number that isn't in the data, and never promise reach.
-Return {{"summary": "2-3 sentences", "next": [3 to 5 of {{"idea": "one concrete post", "format": "reel|video|image|carousel", "platforms": [names], "why": "which data or topic it rests on"}}], "improve": [up to 4 of {{"title": "post title from the data", "advice": "one specific change"}}]}}""", None, who.name, max_tokens=4000)
+Return {{"summary": "2-3 sentences", "next": [3 to 5 of {{"idea": "one concrete post", "format": "reel|video|image|carousel", "platforms": [names], "why": "which data or topic it rests on"}}], "improve": [up to 4 of {{"title": "post title from the data", "advice": "one specific change"}}]}}""", None, who.name, max_tokens=4000, area="social")
     known = _numbers(json.dumps(data, ensure_ascii=False, default=str))
     fine = lambda s: not [n for n in _numbers(s) if len(n) > 1 and n not in known]  # noqa: E731
     items = lambda k: [x for x in d.get(k) or [] if isinstance(x, dict)] if isinstance(d.get(k), list) else []  # noqa: E731

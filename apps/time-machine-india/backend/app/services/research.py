@@ -9,6 +9,7 @@ import httpx
 
 from ..models import Fact, FactStatus
 from .providers import llm
+from ..studio import usage
 
 UA = "TimeMachineIndia-SourceCheck/1.0 (+editorial fact checking)"
 TAG = re.compile(r"<[^>]+>")
@@ -86,7 +87,7 @@ def propose_candidates(year: int, category: str, scope_hint: str = "", n: int = 
 Return {{"candidates": [{{"title": str, "headline": "<=4 words", "claim": "one checkable sentence", "year": int, "year_end": int|null,
 "scope": str, "category": "{category}", "narration": "short script-ready line, only facts from the claim",
 "memory_line": "short nostalgic line with no new facts", "sources": [{{"url": str, "title": str, "publisher": str}}]}}]}} with up to {n} items."""
-    data = llm.complete_json(PROPOSE_SYSTEM, user)
+    data = usage.text(PROPOSE_SYSTEM, user, area="series")
     out = []
     for c in data.get("candidates", [])[:n]:
         if not c.get("sources"):

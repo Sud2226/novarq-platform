@@ -47,6 +47,9 @@ Idea → format → settings → brief (approve) → research (approve, when fac
 - Uploads are recognised by content, decoded and rewritten, which also drops location data. Limits: picture 20 MB, video 150 MB, audio 50 MB, document 10 MB. There is no antivirus scan: files are re-encoded, never executed or served as uploaded.
 - One job per project; 150 AI requests per person in 10 minutes; optional monthly budget.
 
+## Spending
+Every paid request in the app is a row in `ai_usage`: studio, nostalgia series, trend research and social publishing (`area`). **API spending** shows totals for all time, by month, company, part of the app and service. The provider's own figure is used when it reports one; otherwise the list price in `usage.py`. Requests with no known price are counted but not added. `STUDIO_MONTHLY_BUDGET_USD` still limits only the studio and social publishing.
+
 ## Limits
 - Lip-sync, cloned voices, AI upscaling and LinkedIn, X or Pinterest posting are not built. Posting to Instagram, YouTube and Facebook: see SOCIAL_PUBLISHING.md.
 - Videos over 150 seconds are planned and written in chapters and rendered in parts of about 200 seconds, so memory stays low. Rendering takes about as long as the video plays.
