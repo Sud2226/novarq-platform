@@ -53,8 +53,9 @@ def _xai_complete_json(system_prompt: str, user_prompt: str) -> dict:
     try:
         from xai_sdk.chat import system as xai_system, user as xai_user
 
-        client = xai.client()
-        chat = client.chat.create(model=s.xai_chat_model)
+        client = xai.client(timeout=s.xai_chat_timeout_seconds)
+        chat = client.chat.create(model=s.xai_chat_model, response_format="json_object",
+                                    reasoning_effort=s.xai_reasoning_effort or None)
         chat.append(xai_system(system_prompt))
         chat.append(xai_user(user_prompt))
         response = chat.sample()

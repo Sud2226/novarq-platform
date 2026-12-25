@@ -24,6 +24,7 @@ All variables are read by `backend/app/config.py` (pydantic-settings; a `.env` f
 | `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` | —, claude-sonnet-5-5 | Anthropic Messages API |
 | `OPENAI_API_KEY`, `OPENAI_TEXT_MODEL` | —, gpt-5.6 | OpenAI Chat Completions |
 | `XAI_API_KEY`, `XAI_CHAT_MODEL` | —, grok-4.7 | xAI Python SDK for research/script/caption JSON |
+| `XAI_REASONING_EFFORT`, `XAI_CHAT_TIMEOUT_SECONDS` | low, 600 | How long Grok may think, and the longest wait, per script |
 | `IMAGE_PROVIDER` | auto | auto / openai / xai / procedural |
 | `OPENAI_IMAGE_MODEL`, `OPENAI_IMAGE_SIZE`, `OPENAI_IMAGE_QUALITY` | gpt-image-2, 1024x1536, medium | OpenAI scene images |
 | `XAI_IMAGE_MODEL`, `XAI_IMAGE_RESOLUTION` | grok-imagine-image-2.0, 1k | Grok scene images |

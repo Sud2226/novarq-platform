@@ -339,7 +339,8 @@ def write_script(db: Session, episode: Episode, reel_id: int | None = None) -> t
             try:
                 script = llm_script(episode, series, facts, previous, next_part, feedback)
             except (llm.LLMError, llm.LLMUnavailable, KeyError, ValueError) as e:
-                warnings.append(f"LLM call failed: {e}")
+                warnings.append(f"LLM call failed: {e}; used the offline writer instead.")
+                feedback = None
                 break
             errs = validate(script, facts, previous)
             if not errs:
@@ -347,7 +348,8 @@ def write_script(db: Session, episode: Episode, reel_id: int | None = None) -> t
                     script["caption"], script["hashtags"] = build_caption(script, episode, series, facts)
                 return script, facts, warnings
             feedback = errs
-        warnings.append(f"LLM drafts failed validation ({'; '.join(feedback or [])}); used the offline writer instead.")
+        if feedback:
+            warnings.append(f"LLM drafts failed validation ({'; '.join(feedback)}); used the offline writer instead.")
     script = offline_script(episode, series, facts, previous, next_part)
     errs = validate(script, facts, previous)
     if errs:

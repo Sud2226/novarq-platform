@@ -51,6 +51,8 @@ class Settings(BaseSettings):
     openai_text_model: str = "gpt-5.6"
     xai_api_key: str = ""
     xai_chat_model: str = "grok-4.7"
+    xai_reasoning_effort: str = "low"  # low | medium | high | xhigh; empty = model default (slow on grok-4.7)
+    xai_chat_timeout_seconds: int = 600
 
     # --- Images -----------------------------------------------------------
     image_provider: str = "auto"  # auto | openai | xai | procedural
