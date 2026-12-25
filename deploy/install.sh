@@ -71,6 +71,7 @@ set_env() { if grep -qE "^$1=" "$ENV_FILE"; then sed -i "s|^$1=.*|$1=$2|" "$ENV_
 if [ -n "$EXTRA_DOMAIN" ]; then
   set_env PLATFORM_DOMAIN "$EXTRA_DOMAIN, $HOST"
   set_env PUBLIC_ORIGINS "https://$EXTRA_DOMAIN,https://$HOST"
+  set_env PRIMARY_DOMAIN "$EXTRA_DOMAIN"
   case "$EXTRA_DOMAIN" in
     www.*) ;;
     *)

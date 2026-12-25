@@ -54,6 +54,11 @@ if [ -d .git ]; then
   git pull --ff-only
 fi
 
+if [ -z "$(get_env PRIMARY_DOMAIN)" ]; then
+  # The first name in PLATFORM_DOMAIN (e.g. novarq-ai.tech): Caddy answers to it inside the server too.
+  set_env PRIMARY_DOMAIN "$(get_env PLATFORM_DOMAIN | cut -d, -f1 | tr -d ' "')"
+fi
+
 if [ -n "$PROFILE" ]; then
   # First run for this app: its own secrets (kept in deploy/.env, mode 600; never printed) and its profile.
   for name in "${SECRETS[@]}"; do

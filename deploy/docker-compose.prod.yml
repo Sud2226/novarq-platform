@@ -50,6 +50,14 @@ services:
       - caddy_data:/data
       - caddy_config:/config
     depends_on: [identity, platform-shell]
+    networks:
+      default:
+        # Inside the server, the public names lead straight to Caddy. Without this, an app calling its own public
+        # address (Time Machine's media check, the redirect check) goes out to the server's public IP and back,
+        # which Docker doesn't always route, and fails with ConnectError although the internet can reach it.
+        aliases:
+          - ${TM_PUBLIC_HOST}
+          - ${PRIMARY_DOMAIN:-${TM_PUBLIC_HOST}}
     mem_limit: 128m
     cpus: 0.5
     logging: *logging
