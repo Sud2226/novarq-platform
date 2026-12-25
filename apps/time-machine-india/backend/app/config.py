@@ -53,17 +53,21 @@ class Settings(BaseSettings):
     xai_chat_model: str = "grok-4.7"
 
     # --- Images -----------------------------------------------------------
-    image_provider: str = "auto"  # auto | openai | procedural
+    image_provider: str = "auto"  # auto | openai | xai | procedural
     openai_image_model: str = "gpt-image-2"
     openai_image_size: str = "1024x1536"
     openai_image_quality: str = "medium"
 
-    # --- Video generation (optional; provider adapter, not yet a render-stage replacement) ---
+    xai_image_model: str = "grok-imagine-image-2.0"
+    xai_image_resolution: str = "1k"
+
+    # --- AI video clips (optional; the other scenes keep the local camera moves) ---
     video_provider: str = "none"  # none | xai
-    xai_video_model: str = "grok-imagine-video-1.5"
+    xai_video_model: str = "grok-imagine-video-1.5-lite"
     xai_video_resolution: str = "720p"
     xai_video_aspect_ratio: str = "9:16"
-    xai_video_max_duration_seconds: int = 10
+    xai_video_max_duration_seconds: int = 10  # per clip
+    xai_video_seconds_per_reel: int = 6  # spending limit: paid seconds per reel, opening scene first
 
     # --- Voice ------------------------------------------------------------
     tts_provider: str = "auto"  # auto | elevenlabs | openai | none
@@ -114,7 +118,9 @@ class Settings(BaseSettings):
     def resolved_images(self) -> str:
         if self.image_provider != "auto":
             return self.image_provider
-        return "openai" if self.openai_api_key else "procedural"
+        if self.openai_api_key:
+            return "openai"
+        return "xai" if self.xai_api_key else "procedural"
 
     def resolved_tts(self) -> str:
         if self.tts_provider != "auto":
@@ -154,17 +160,21 @@ def provider_status(s: Settings | None = None) -> dict:
         warnings.append("No TTS key: reels render without voiceover (on-screen text + music).")
     if tts == "openai":
         warnings.append("OpenAI's /v1/audio/speech TTS models are scheduled to shut down on 6 Jan 2027; prefer ElevenLabs.")
+    if img == "xai" and not s.xai_api_key:
+        warnings.append("Grok images are selected but XAI_API_KEY is not configured.")
     if s.video_provider == "xai" and not s.xai_api_key:
         warnings.append("XAI video is selected but XAI_API_KEY is not configured.")
     llm_model = {"anthropic": s.anthropic_model, "openai": s.openai_text_model, "xai": s.xai_chat_model}.get(llm)
     return {
         "llm": {"engine": llm, "model": llm_model},
-        "images": {"engine": img, "model": s.openai_image_model if img == "openai" else None},
+        "images": {"engine": img, "model": {"openai": s.openai_image_model, "xai": s.xai_image_model}.get(img)},
         "video_generation": {
             "provider": s.video_provider,
             "configured": s.video_provider == "xai" and bool(s.xai_api_key),
             "model": s.xai_video_model if s.video_provider == "xai" else None,
-            "note": "Provider adapter is available; existing deterministic FFmpeg/OpenCV render pipeline is unchanged.",
+            "seconds_per_reel": s.xai_video_seconds_per_reel,
+            "note": (f"Up to {s.xai_video_seconds_per_reel}s of AI video per reel, opening scene first; other scenes use camera moves."
+                     if s.video_provider == "xai" else "Off: every scene uses the built-in camera moves."),
         },
         "tts": {"engine": tts},
         "motion": {"engine": "builtin-camera", "note": "Ken Burns / parallax camera moves rendered locally with OpenCV."},

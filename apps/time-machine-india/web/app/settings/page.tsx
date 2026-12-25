@@ -34,6 +34,7 @@ export default function Settings() {
           <table><tbody>
             <tr><td>Research & scripts (LLM)</td><td><Badge value={p.llm.engine} tone={p.llm.engine === "offline" ? "warn" : "good"} /> {p.llm.model}</td></tr>
             <tr><td>Scene images</td><td><Badge value={p.images.engine} tone={p.images.engine === "procedural" ? "warn" : "good"} /> {p.images.model}</td></tr>
+            <tr><td>AI video clips</td><td><Badge value={p.video_generation.configured ? "xai" : "off"} tone={p.video_generation.configured ? "good" : "info"} /> {p.video_generation.model} <span className="muted small">{p.video_generation.note}</span></td></tr>
             <tr><td>Voiceover</td><td><Badge value={p.tts.engine} tone={p.tts.engine === "none" ? "warn" : "good"} /></td></tr>
             <tr><td>Animation</td><td><Badge value={p.motion.engine} tone="good" /> <span className="muted small">{p.motion.note}</span></td></tr>
             <tr><td>Music</td><td><Badge value={p.music.engine} tone="good" /> <span className="muted small">{p.music.note}</span></td></tr>

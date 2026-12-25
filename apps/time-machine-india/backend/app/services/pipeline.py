@@ -1,4 +1,4 @@
-"""Reel production pipeline: script -> storyboard -> images -> voice -> music -> render -> caption.
+"""Reel production pipeline: script -> storyboard -> images -> voice -> AI video clips -> render -> caption.
 
 Each stage records status/provider/timing on the reel so the studio shows exactly what ran.
 Re-running from any stage is supported (e.g. after editing the script). A new render is saved
@@ -6,6 +6,7 @@ as a new version and voids any earlier approval — approval always applies to t
 """
 from __future__ import annotations
 
+import math
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -15,16 +16,17 @@ import numpy as np
 from sqlalchemy import select
 
 from .. import storage
+from ..config import get_settings
 from ..db import session_scope
 from ..jobs import handler, job_log
 from ..models import Approval, Asset, Episode, PublishingPolicy, PublishJob, PublishStatus, Reel, ReelStatus
 from . import audio, render as rnd, storyboard as sb
 from .art import procedural
 from .providers import images as img_provider
-from .providers import tts
+from .providers import tts, xai_video
 from .scriptwriter import ScriptValidationError, write_script
 
-STAGES = ["script", "storyboard", "images", "voice", "render", "caption"]
+STAGES = ["script", "storyboard", "images", "voice", "video", "render", "caption"]
 SPEC = {"width": 1080, "height": 1920, "fps": 30.0, "vcodec": "h264", "acodec": "aac", "sample_rate": 48000}
 
 
@@ -64,6 +66,8 @@ def generate(job_id: int | None, reel_id: int, from_stage: str = "script", **_) 
         for name in STAGES[start:]:
             st[name] = {"status": "queued"}
         reel.stages = st
+        if STAGES[start] == "video" and reel.storyboard:  # an explicit re-run asks for new clips
+            reel.storyboard = {**reel.storyboard, "scenes": [_without_clip(sc) for sc in reel.storyboard["scenes"]]}
     current = STAGES[start]
     try:
         for name in STAGES[start:]:
@@ -91,6 +95,14 @@ def generate(job_id: int | None, reel_id: int, from_stage: str = "script", **_) 
         raise
 
 
+def _without_clip(scene: dict) -> dict:
+    return {k: v for k, v in scene.items() if k not in ("clip_key", "clip_seconds", "clip_engine")}
+
+
+def _cost_note(costs: list[float]) -> dict:
+    return {"cost_usd": round(sum(costs), 4), "note": f"cost ${sum(costs):.2f}"} if costs else {}
+
+
 # ------------------------------------------------------------------ stages
 def stage_script(reel_id: int, job_id: int | None) -> dict:
     with session_scope() as s:
@@ -116,11 +128,16 @@ def stage_storyboard(reel_id: int, job_id: int | None) -> dict:
 def stage_images(reel_id: int, job_id: int | None) -> dict:
     with session_scope() as s:
         board = dict(s.get(Reel, reel_id).storyboard)
-    engines = set()
+    engines, costs, warnings = set(), [], []
+    board["scenes"] = [_without_clip(sc) for sc in board["scenes"]]  # clips start on the old pictures
     for sc in board["scenes"]:
         seed = reel_id * 100 + sc["idx"]
         if sc["kind"] == "image":
-            img, engine = img_provider.scene_image(sc, seed)
+            img, engine, info = img_provider.scene_image(sc, seed)
+            if "cost_usd" in info:
+                costs.append(info["cost_usd"])
+            if "warning" in info:
+                warnings.append(info["warning"])
         else:  # brand scenes are always drawn by the built-in illustrator
             img, engine = procedural.render_scene(sc["motif"], {}, sc["palette"], seed), "procedural"
         key = f"reels/{reel_id}/scene_{sc['idx']:02d}.png"
@@ -131,7 +148,7 @@ def stage_images(reel_id: int, job_id: int | None) -> dict:
         job_log(job_id, f"image {sc['idx']} via {engine}")
     with session_scope() as s:
         s.get(Reel, reel_id).storyboard = board
-    return {"provider": ",".join(sorted(engines))}
+    return {"provider": ",".join(sorted(engines)), "warnings": warnings, **_cost_note(costs)}
 
 
 def stage_voice(reel_id: int, job_id: int | None) -> dict:
@@ -171,6 +188,68 @@ def _timeline(board: dict) -> list[tuple[float, float]]:
     return spans
 
 
+def _final_spans(board: dict) -> list[tuple[float, float]]:
+    """Scene times as rendered: within the 60 s limit, compressing scene lengths proportionally."""
+    spans = _timeline(board)
+    duration = spans[-1][1]
+    if duration > 60.0:
+        k = 59.5 / duration
+        spans = [(a * k, b * k) for a, b in spans]
+    return spans
+
+
+def stage_video(reel_id: int, job_id: int | None) -> dict:
+    """Animate scene pictures with AI video, opening scene first, until the per-reel seconds are used up.
+
+    Clips are optional: if one fails, its scene keeps the camera move and the reel still completes.
+    """
+    cfg = get_settings()
+    with session_scope() as s:
+        board = dict(s.get(Reel, reel_id).storyboard)
+    if not xai_video.enabled():
+        board["scenes"] = [_without_clip(sc) for sc in board["scenes"]]
+        with session_scope() as s:
+            s.get(Reel, reel_id).storyboard = board
+        return {"status": "skipped", "provider": "none", "note": "AI video is off; every scene uses camera moves", "warnings": []}
+    left, made, costs, warnings = cfg.xai_video_seconds_per_reel, 0, [], []
+    for sc, (a, b) in zip(board["scenes"], _final_spans(board)):
+        if sc["kind"] != "image":
+            continue
+        # Whole seconds, long enough to cover the fade into the next scene.
+        seconds = math.ceil(b - a + rnd.TRANSITION)
+        if sc.get("clip_key") and sc.get("clip_seconds", 0) >= seconds and storage.local_path(sc["clip_key"]).exists():
+            left -= sc["clip_seconds"]  # already paid for (e.g. a retry, or a new voiceover)
+            made += 1
+            continue
+        for name in ("clip_key", "clip_seconds", "clip_engine"):  # too short now: never freeze on its last frame
+            sc.pop(name, None)
+        if seconds > min(left, cfg.xai_video_max_duration_seconds):
+            continue
+        key = f"reels/{reel_id}/clip_{sc['idx']:02d}.mp4"
+        try:
+            clip = xai_video.animate(sc.get("image_prompt", ""), storage.local_path(sc["image_key"]), storage.local_path(key), seconds)
+        except xai_video.VideoGenerationError as exc:
+            warnings.append(f"scene {sc['idx'] + 1}: {exc}; used a camera move")
+            job_log(job_id, f"video {sc['idx']} failed: {exc}")
+            break  # don't keep paying for, or waiting on, a service that is failing
+        storage.put(key)
+        sc["clip_key"], sc["clip_seconds"], sc["clip_engine"] = key, seconds, xai_video.engine_label()
+        left -= seconds
+        made += 1
+        if clip.cost_usd is not None:
+            costs.append(clip.cost_usd)
+        job_log(job_id, f"video {sc['idx']}: {seconds}s via {xai_video.engine_label()}")
+        with session_scope() as s:  # keep each paid clip even if a later step fails
+            s.get(Reel, reel_id).storyboard = {**board, "scenes": [dict(x) for x in board["scenes"]]}
+    with session_scope() as s:
+        s.get(Reel, reel_id).storyboard = board
+    used = cfg.xai_video_seconds_per_reel - left
+    if not made and not warnings:
+        warnings.append(f"no scene fits in XAI_VIDEO_SECONDS_PER_REEL={cfg.xai_video_seconds_per_reel}; used camera moves")
+    note = f"{made} clip(s), {used}s of video" + (f", cost ${sum(costs):.2f}" if costs else "")
+    return {"provider": xai_video.engine_label(), "warnings": warnings, **_cost_note(costs), "note": note}
+
+
 def stage_render(reel_id: int, job_id: int | None) -> dict:
     with session_scope() as s:
         reel = s.get(Reel, reel_id)
@@ -179,18 +258,14 @@ def stage_render(reel_id: int, job_id: int | None) -> dict:
         music_key = None
         if reel.music_asset_id:
             music_key = s.get(Asset, reel.music_asset_id).key
-    spans = _timeline(board)
+    spans = _final_spans(board)
     duration = spans[-1][1]
-    if duration > 60.0:  # keep within the 30-60 s brief: compress scene lengths proportionally
-        k = 59.5 / duration
-        spans = [(a * k, b * k) for a, b in spans]
-        duration = spans[-1][1]
     clips: list[rnd.Clip] = []
     voice_clips, rewind_at, end_at = [], None, None
     for sc, (a, b) in zip(board["scenes"], spans):
         img = cv2.imread(str(storage.local_path(sc["image_key"])), cv2.IMREAD_COLOR)
         clip = rnd.Clip(image=img, start=a, end=b, camera=sc.get("camera", "drift"), transition=sc.get("transition", "crossfade"),
-                        kind=sc["kind"])
+                        kind=sc["kind"], video=str(storage.local_path(sc["clip_key"])) if sc.get("clip_key") else None)
         if sc["kind"] == "portal":
             clip.data = {"from_year": datetime.now().year, "to_year": int(board.get("target_year") or 2000),
                          "rewind": rnd.headline_layer("REWIND")}
@@ -241,6 +316,7 @@ def stage_render(reel_id: int, job_id: int | None) -> dict:
         reel.video_key, reel.cover_key, reel.duration_s = key, cover_key, meta["duration"]
         reel.render_meta = {"version": version, "probe": meta, "spec_check": checks, "music": music_engine,
                             "engines": {"images": sorted({sc.get("image_engine", "") for sc in board["scenes"]}),
+                                        "video": sorted({sc["clip_engine"] for sc in board["scenes"] if sc.get("clip_engine")}),
                                         "voice": tts.engine_label()}}
         s.add(Asset(kind="video", key=key, reel_id=reel_id, label=f"render v{version}"))
     if not all(checks.values()):
@@ -259,4 +335,4 @@ def stage_caption(reel_id: int, job_id: int | None) -> dict:
 
 
 STAGE_FUNCS = {"script": stage_script, "storyboard": stage_storyboard, "images": stage_images,
-               "voice": stage_voice, "render": stage_render, "caption": stage_caption}
+               "voice": stage_voice, "video": stage_video, "render": stage_render, "caption": stage_caption}

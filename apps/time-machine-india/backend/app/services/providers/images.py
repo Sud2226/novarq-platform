@@ -1,4 +1,4 @@
-"""Scene image generation: OpenAI Images API, or the built-in procedural illustrator."""
+"""Scene image generation: OpenAI Images, xAI Grok Imagine, or the built-in procedural illustrator."""
 from __future__ import annotations
 
 import base64
@@ -9,6 +9,7 @@ import numpy as np
 
 from ...config import get_settings
 from ..art import procedural
+from . import xai
 
 STYLE = (
     "Vertical 9:16 cinematic illustration, nostalgic India in the 2000s, warm film colour grade, soft grain, "
@@ -22,9 +23,13 @@ class ImageError(RuntimeError):
     pass
 
 
+class ImageRefused(ImageError):
+    """This one picture could not be made (e.g. a content check); other scenes may still work."""
+
+
 def engine_label() -> str:
     s = get_settings()
-    return f"openai:{s.openai_image_model}" if s.resolved_images() == "openai" else "procedural"
+    return {"openai": f"openai:{s.openai_image_model}", "xai": f"xai:{s.xai_image_model}"}.get(s.resolved_images(), "procedural")
 
 
 def fit_to_canvas(img: np.ndarray) -> np.ndarray:
@@ -42,6 +47,29 @@ def fit_to_canvas(img: np.ndarray) -> np.ndarray:
     return cv2.resize(img, (procedural.W, procedural.H), interpolation=cv2.INTER_CUBIC)
 
 
+def _decode(data: bytes) -> np.ndarray:
+    img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
+    if img is None:
+        raise ImageError("could not decode image")
+    return fit_to_canvas(img)
+
+
+def xai_image(prompt: str) -> tuple[np.ndarray, float | None]:
+    """Returns (image, cost in USD when xAI reports it)."""
+    s = get_settings()
+    if not s.xai_api_key:
+        raise ImageError("Grok images are selected but XAI_API_KEY is not configured")
+    try:
+        r = xai.client(timeout=240).image.sample(
+            prompt=f"{prompt}\n\n{STYLE}", model=s.xai_image_model, image_format="base64",
+            aspect_ratio="9:16", resolution=s.xai_image_resolution)
+        data = r.base64
+    except Exception as exc:
+        kind = ImageError if xai.is_account_error(exc) else ImageRefused
+        raise kind(xai.reason(exc)) from exc
+    return _decode(base64.b64decode(data.split(",", 1)[-1])), xai.cost(r)
+
+
 def openai_image(prompt: str, client: httpx.Client | None = None) -> np.ndarray:
     s = get_settings()
     own = client is None
@@ -56,20 +84,23 @@ def openai_image(prompt: str, client: httpx.Client | None = None) -> np.ndarray:
         if r.status_code >= 400:
             raise ImageError(f"OpenAI Images {r.status_code}: {r.text[:400]}")
         b64 = r.json()["data"][0]["b64_json"]
-        arr = np.frombuffer(base64.b64decode(b64), np.uint8)
-        img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
-        if img is None:
-            raise ImageError("could not decode image")
-        return fit_to_canvas(img)
+        return _decode(base64.b64decode(b64))
     finally:
         if own:
             client.close()
 
 
-def scene_image(scene: dict, seed: int) -> tuple[np.ndarray, str]:
-    """Returns (BGR image at canvas size, engine used)."""
-    if get_settings().resolved_images() == "openai" and scene.get("image_prompt"):
-        return openai_image(scene["image_prompt"]), engine_label()
+def scene_image(scene: dict, seed: int) -> tuple[np.ndarray, str, dict]:
+    """Returns (BGR image at canvas size, engine used, {"cost_usd", "warning"} when there is something to report)."""
+    engine, info = get_settings().resolved_images(), {}
+    if engine == "openai" and scene.get("image_prompt"):
+        return openai_image(scene["image_prompt"]), engine_label(), info
+    if engine == "xai" and scene.get("image_prompt"):
+        try:
+            img, usd = xai_image(scene["image_prompt"])
+            return img, engine_label(), {"cost_usd": usd} if usd is not None else info
+        except ImageRefused as exc:
+            info = {"warning": f"scene {scene.get('idx', 0) + 1}: {exc}; used the built-in illustrator"}
     img = procedural.render_scene(scene.get("motif", "memory_card"), scene.get("motif_params") or {},
                                   scene.get("palette", "dusk"), seed)
-    return img, "procedural"
+    return img, "procedural", info

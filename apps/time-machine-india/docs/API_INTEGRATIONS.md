@@ -20,14 +20,18 @@ The existing storyboard is deterministic/rule-based. Captions are produced throu
 
 ## 3. Scene images
 
-OpenAI Images is available through `OPENAI_API_KEY` and `OPENAI_IMAGE_MODEL`. When no image key is configured, the app uses its built-in procedural illustrator.
+- **OpenAI:** `OPENAI_API_KEY`, `OPENAI_IMAGE_MODEL`.
+- **xAI / Grok:** `XAI_API_KEY`, `XAI_IMAGE_MODEL`, with `IMAGE_PROVIDER=xai`. `auto` prefers OpenAI when both keys exist. If Grok refuses one picture, that scene uses the built-in illustrator and the stage shows a warning. A rejected key or missing credit stops the reel with the reason.
 
-## 4. AI video generation (provider adapter)
+When no image key is configured, the app uses its built-in procedural illustrator.
 
-- **xAI Grok Imagine Video:** set `VIDEO_PROVIDER=xai`, `XAI_API_KEY`, and optionally `XAI_VIDEO_MODEL`, `XAI_VIDEO_RESOLUTION`, `XAI_VIDEO_ASPECT_RATIO`.
-- The server-side adapter at `backend/app/services/providers/xai_video.py` calls the xAI Python SDK and can download the generated asset to a caller-selected media path.
-- The existing production pipeline still uses its OpenCV/FFmpeg camera-motion renderer. The video adapter is not yet wired into storyboard scene generation or the render stage; do not describe video generation as end-to-end enabled in the studio until that pipeline work and integration tests are completed.
-- Limit each request to `XAI_VIDEO_MAX_DURATION_SECONDS` (default 10 seconds). Generated provider URLs may be temporary; download the output promptly to durable storage.
+## 4. AI video clips
+
+- Set `VIDEO_PROVIDER=xai` and `XAI_API_KEY`. The `video` stage runs after `voice`, when scene lengths are known, and animates scene pictures with Grok Imagine Video, opening scene first.
+- `XAI_VIDEO_SECONDS_PER_REEL` (default 6) caps the paid seconds each time the stage runs. Scenes that do not fit keep the built-in camera moves; 60 covers every scene.
+- Clips are downloaded at once and kept, so a retry or a new voiceover reuses them when they are long enough. New pictures, or a re-run from `video`, make new clips and cost again.
+- If a clip fails, its scene keeps the camera move, no more clips are requested, and the stage shows the reason.
+- A clip's own sound is not used: voice and music come from the app's mix.
 
 ## 5. Voiceover and music
 

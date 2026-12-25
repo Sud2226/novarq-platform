@@ -18,7 +18,7 @@ os.environ.update({
     "INSTAGRAM_CONTAINER_TIMEOUT_SECONDS": "5",
     "DISABLE_DEV_TICKER": "1",
     "STUDIO_API_TOKEN": "",
-    "ANTHROPIC_API_KEY": "", "OPENAI_API_KEY": "", "ELEVENLABS_API_KEY": "", "REDIS_URL": "", "S3_BUCKET": "",
+    "ANTHROPIC_API_KEY": "", "OPENAI_API_KEY": "", "XAI_API_KEY": "", "VIDEO_PROVIDER": "none", "ELEVENLABS_API_KEY": "", "REDIS_URL": "", "S3_BUCKET": "",
 })
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 

@@ -7,6 +7,7 @@ import re
 import httpx
 
 from ...config import get_settings
+from . import xai
 
 
 class LLMUnavailable(RuntimeError):
@@ -50,10 +51,9 @@ def _xai_complete_json(system_prompt: str, user_prompt: str) -> dict:
     if not s.xai_api_key:
         raise LLMUnavailable("xAI is selected but XAI_API_KEY is not configured")
     try:
-        from xai_sdk import Client
         from xai_sdk.chat import system as xai_system, user as xai_user
 
-        client = Client(api_key=s.xai_api_key, timeout=180)
+        client = xai.client()
         chat = client.chat.create(model=s.xai_chat_model)
         chat.append(xai_system(system_prompt))
         chat.append(xai_user(user_prompt))
@@ -66,7 +66,7 @@ def _xai_complete_json(system_prompt: str, user_prompt: str) -> dict:
         raise
     except Exception as exc:
         # Do not include provider response bodies or request headers: they may contain secrets.
-        raise LLMError(f"xAI request failed ({type(exc).__name__})") from exc
+        raise LLMError(xai.reason(exc)) from exc
 
 
 def complete_json(system: str, user: str, max_tokens: int = 4000, client: httpx.Client | None = None) -> dict:

@@ -24,10 +24,12 @@ All variables are read by `backend/app/config.py` (pydantic-settings; a `.env` f
 | `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` | —, claude-sonnet-5-5 | Anthropic Messages API |
 | `OPENAI_API_KEY`, `OPENAI_TEXT_MODEL` | —, gpt-5.6 | OpenAI Chat Completions |
 | `XAI_API_KEY`, `XAI_CHAT_MODEL` | —, grok-4.7 | xAI Python SDK for research/script/caption JSON |
-| `IMAGE_PROVIDER` | auto | auto / openai / procedural |
+| `IMAGE_PROVIDER` | auto | auto / openai / xai / procedural |
 | `OPENAI_IMAGE_MODEL`, `OPENAI_IMAGE_SIZE`, `OPENAI_IMAGE_QUALITY` | gpt-image-2, 1024x1536, medium | OpenAI scene images |
-| `VIDEO_PROVIDER` | none | none / xai; provider generation adapter |
-| `XAI_VIDEO_MODEL` | grok-imagine-video-1.5 | xAI video model |
+| `XAI_IMAGE_MODEL`, `XAI_IMAGE_RESOLUTION` | grok-imagine-image-2.0, 1k | Grok scene images |
+| `VIDEO_PROVIDER` | none | none / xai; AI clips for scenes |
+| `XAI_VIDEO_SECONDS_PER_REEL` | 6 | Spending limit: paid video seconds per run of the video stage, opening scene first (60 = every scene) |
+| `XAI_VIDEO_MODEL` | grok-imagine-video-1.5-lite | xAI video model |
 | `XAI_VIDEO_RESOLUTION` | 720p | Requested output resolution |
 | `XAI_VIDEO_ASPECT_RATIO` | 9:16 | Requested video aspect ratio |
 | `XAI_VIDEO_MAX_DURATION_SECONDS` | 10 | Server-side maximum per generation request |
