@@ -9,6 +9,7 @@ One domain, one login, five independent applications on one server.
 | NOVARQ DataForge | `/dataforge/` | `apps/novarq-dataforge` |
 | NOVARQ AI Workforce | `/workforce/` | `apps/novarq-ai-workforce` |
 | Time Machine India | `/timemachine/` | `apps/time-machine-india` |
+| Agent Lab (POC) | `/agents/` | `apps/agent-lab` (four agents from awesome-llm-apps; see its README) |
 
 The launcher, sign-in, account and admin pages live at `/`, served by `apps/platform-shell` (coming in Phase 4).
 

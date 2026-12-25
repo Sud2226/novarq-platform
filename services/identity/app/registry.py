@@ -1,4 +1,4 @@
-"""The five applications and how the platform finds them. Inserted once; admins edit display fields afterwards."""
+"""The applications and how the platform finds them. Inserted once; admins edit display fields afterwards."""
 from __future__ import annotations
 
 import threading
@@ -25,6 +25,9 @@ DEFAULT_APPS = [
     {"slug": "timemachine", "name": "Time Machine India", "path_prefix": "/timemachine", "sort_order": 50,
      "description": "Reels studio: research, script, render and publish nostalgia Reels to Instagram.",
      "health_url": "http://tm-api:8000/api/health"},
+    {"slug": "agents", "name": "Agent Lab (POC)", "path_prefix": "/agents", "sort_order": 60,
+     "description": "Proof-of-concept AI agents: email outreach, sales battle cards, SEO audit and a voice support agent.",
+     "health_url": "http://agents-outreach:8501/agents/outreach/_stcore/health"},
 ]
 
 

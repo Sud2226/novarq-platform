@@ -6,6 +6,7 @@
 #   sudo bash deploy/update.sh dataforge     # NOVARQ DataForge    } creates its secrets, starts it, and
 #   sudo bash deploy/update.sh leadpilot     # LeadPilot AI        } puts it on the launcher once it
 #   sudo bash deploy/update.sh workforce     # NOVARQ AI Workforce } answers its health check
+#   sudo bash deploy/update.sh agents        # Agent Lab (POC)     } (API keys: deploy/env/agents.env)
 # The images in use before the update are kept as :previous, so deploy/rollback.sh can put them back.
 # Data volumes are never removed.
 set -euo pipefail
@@ -37,7 +38,11 @@ case "$APP" in
                BUILD=(workforce-api workforce-web); IMAGES=(novarq/workforce-api novarq/workforce-web)
                PROFILE=workforce; SECRETS=(WORKFORCE_SECRET_KEY WORKFORCE_ENCRYPTION_KEY)
                HEALTH=http://workforce-api:8000/api/health ;;
-  *) echo "Usage: $0 platform|timemachine|insight|dataforge|leadpilot|workforce" >&2; exit 2 ;;
+  agents)      SERVICES=(agents-qdrant agents-outreach agents-adk agents-voice)
+               BUILD=(agents-outreach agents-adk agents-voice)
+               IMAGES=(novarq/agents-outreach novarq/agents-adk novarq/agents-voice)
+               PROFILE=agents; HEALTH=http://agents-outreach:8501/agents/outreach/_stcore/health ;;
+  *) echo "Usage: $0 platform|timemachine|insight|dataforge|leadpilot|workforce|agents" >&2; exit 2 ;;
 esac
 
 set_env() { if grep -qE "^$1=" "$ENV_FILE"; then sed -i "s|^$1=.*|$1=$2|" "$ENV_FILE"; else echo "$1=$2" >> "$ENV_FILE"; fi; }
@@ -68,6 +73,13 @@ if [ -n "$PROFILE" ]; then
     *) set_env COMPOSE_PROFILES "${profiles:+$profiles,}$PROFILE"; echo "Switched on $PROFILE (COMPOSE_PROFILES=$(get_env COMPOSE_PROFILES))." ;;
   esac
   chmod 600 "$ENV_FILE"
+fi
+
+if [ "$APP" = agents ] && [ ! -f "$DEPLOY/env/agents.env" ]; then
+  # API keys for the agents, kept out of git. Empty values: the agent asks for a key on its own page instead.
+  mkdir -p "$DEPLOY/env"
+  install -m 600 "$DEPLOY/agents.env.example" "$DEPLOY/env/agents.env"
+  echo "Created deploy/env/agents.env: add your API keys there (nano $DEPLOY/env/agents.env), then run this again."
 fi
 
 for img in "${IMAGES[@]}"; do

@@ -121,7 +121,7 @@ def test_bootstrap_visible_limits_the_launcher_to_deployed_apps(client, capsys):
     db = ns()
     vis = {a.slug: a.visible for a in db.scalars(select(Application))}
     db.close()
-    assert vis == {"leadpilot": False, "insight": False, "dataforge": False, "workforce": False, "timemachine": True}
+    assert vis == {"leadpilot": False, "insight": False, "dataforge": False, "workforce": False, "timemachine": True, "agents": False}
 
 
 def test_several_public_addresses_are_accepted_as_origins(client, monkeypatch):

@@ -136,3 +136,19 @@ def test_page_loads_record_last_access_for_the_launcher(client):
 def test_jwks_publishes_only_public_ed25519_keys(client):
     keys = client.get("/auth/jwks").json()["keys"]
     assert len(keys) == 1 and keys[0]["kty"] == "OKP" and keys[0]["crv"] == "Ed25519" and "d" not in keys[0]
+
+
+
+def test_agent_lab_needs_its_own_grant(client):
+    make_user("ravi", grants={"timemachine": "admin"})
+    login(client, "ravi")
+    assert verify(client, "/agents/outreach/_stcore/health").status_code == 403
+    r = verify(client, "/agents/", accept="text/html")
+    assert r.status_code == 302 and r.headers["location"] == "/?denied=agents"
+    client.post("/auth/logout")
+    make_user("meera", grants={"agents": "admin"})
+    login(client, "meera")
+    for uri in ("/agents/", "/agents/outreach/_stcore/health", "/agents/adk/list-apps", "/agents/voice/"):
+        assert verify(client, uri).status_code == 200, uri
+    ident = _verifier(client).verify(verify(client, "/agents/adk/list-apps").headers["x-platform-assertion"], app="agents")
+    assert ident.username == "meera"

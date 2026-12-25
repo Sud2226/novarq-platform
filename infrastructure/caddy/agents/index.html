@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent Lab · NOVARQ</title>
+<style>
+  :root { color-scheme: dark; --bg:#0d0f14; --panel:#161a22; --line:#262c38; --text:#e8ebf1; --muted:#98a1b3; --accent:#7aa7ff; --warn:#f5b041; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width: 980px; margin: 0 auto; padding: 28px 18px 60px; }
+  a { color: var(--accent); }
+  .top { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom: 8px; }
+  .top a { color: var(--muted); text-decoration:none; font-size:14px; }
+  h1 { font-size: 28px; margin: 6px 0 4px; letter-spacing: -0.01em; }
+  .lead { color: var(--muted); margin: 0 0 18px; }
+  .poc { border:1px solid rgba(245,176,65,.45); background:rgba(245,176,65,.08); border-radius:12px; padding:12px 14px; margin-bottom:22px; font-size:14px; }
+  .poc b { color: var(--warn); }
+  .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap:14px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px; display:flex; flex-direction:column; gap:10px; }
+  .card h2 { font-size:18px; margin:0; }
+  .card p { margin:0; color:var(--muted); font-size:14px; }
+  .keys { display:flex; gap:6px; flex-wrap:wrap; }
+  .keys span { font:12px ui-monospace,Menlo,monospace; background:#0f1219; border:1px solid var(--line); border-radius:6px; padding:2px 7px; color:var(--text); }
+  .go { margin-top:auto; display:inline-block; text-align:center; background:var(--accent); color:#0b1020; font-weight:700; text-decoration:none; border-radius:10px; padding:10px 14px; }
+  .src { font-size:12.5px; color:var(--muted); }
+  footer { margin-top:26px; font-size:13px; color:var(--muted); }
+  code { font: 13px ui-monospace,Menlo,monospace; }
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><a href="/">← NOVARQ launcher</a></div>
+  <h1>Agent Lab</h1>
+  <p class="lead">Proof-of-concept AI agents from the open-source <a href="https://github.com/Shubhamsaboo/awesome-llm-apps" rel="noreferrer">awesome-llm-apps</a> collection, running on this server behind NOVARQ sign-in.</p>
+  <div class="poc"><b>Proof of concept.</b> These agents run as their authors built them, with small hosting changes. Every run uses your own API keys and is billed by those providers. Check what they produce before you use it, and never send emails they draft without reading them first.</div>
+
+  <div class="grid">
+    <section class="card">
+      <h2>Email GTM Outreach</h2>
+      <p>Describe your target companies and your offer. The agent finds companies and the right contacts, researches them (website and Reddit), and drafts tailored outreach emails. It drafts only; nothing is sent.</p>
+      <div class="keys"><span>OPENAI_API_KEY</span><span>EXA_API_KEY</span></div>
+      <a class="go" href="/agents/outreach/">Open Outreach agent</a>
+      <div class="src">Agno + OpenAI + Exa · Streamlit</div>
+    </section>
+
+    <section class="card">
+      <h2>Sales Intelligence &amp; SEO Audit</h2>
+      <p><b>Sales Intelligence</b> builds a competitor battle card: positioning, SWOT, objection-handling scripts and a comparison chart. <b>SEO Audit</b> crawls a page, checks live search competition and writes a prioritised SEO report. Choose the agent at the top left after opening.</p>
+      <div class="keys"><span>GOOGLE_API_KEY</span><span>FIRECRAWL_API_KEY</span></div>
+      <a class="go" href="/agents/adk/">Open ADK agents</a>
+      <div class="src">Google ADK + Gemini (+ Firecrawl for SEO) · ADK web UI</div>
+    </section>
+
+    <section class="card">
+      <h2>Customer Support Voice</h2>
+      <p>Point it at your documentation URL. It crawls and indexes the docs, then answers customer questions in text and as spoken audio, in a voice you choose.</p>
+      <div class="keys"><span>OPENAI_API_KEY</span><span>FIRECRAWL_API_KEY</span></div>
+      <a class="go" href="/agents/voice/">Open Voice agent</a>
+      <div class="src">OpenAI Agents SDK + Firecrawl + Qdrant (private, on this server) · Streamlit</div>
+    </section>
+  </div>
+
+  <footer>
+    API keys live in <code>deploy/env/agents.env</code> on the server and are never sent to your browser. After changing them, run <code>sudo bash deploy/update.sh agents</code>.
+    Code © its authors, Apache License 2.0; see <code>apps/agent-lab/README.md</code>.
+  </footer>
+</main>
+</body>
+</html>

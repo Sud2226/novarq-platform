@@ -57,6 +57,8 @@ case "${1:-}" in
                -- novarq/leadpilot-api novarq/leadpilot-web ;;
   workforce) app_rollback workforce workforce-redis workforce-api workforce-worker workforce-beat workforce-web \
                -- novarq/workforce-api novarq/workforce-web ;;
+  agents)    app_rollback agents agents-qdrant agents-outreach agents-adk agents-voice \
+               -- novarq/agents-outreach novarq/agents-adk novarq/agents-voice ;;
   timemachine) restore tm-api tm-worker tm-publisher tm-beat tm-web -- novarq/timemachine-backend novarq/timemachine-web ;;
   platform)    restore identity platform-shell -- novarq/identity novarq/platform-shell ;;
   timemachine-standalone)
@@ -73,5 +75,5 @@ case "${1:-}" in
     docker compose -f "$TM_OLD/deploy/docker-compose.prod.yml" --env-file "$TM_OLD/.env" up -d
     echo "Done: Time Machine runs standalone again at https://$(hostname -f)/"
     ;;
-  *) echo "Usage: $0 timemachine|platform|insight|dataforge|leadpilot|workforce|timemachine-standalone" >&2; exit 2 ;;
+  *) echo "Usage: $0 timemachine|platform|insight|dataforge|leadpilot|workforce|agents|timemachine-standalone" >&2; exit 2 ;;
 esac

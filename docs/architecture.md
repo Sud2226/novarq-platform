@@ -17,6 +17,10 @@
 | `/timemachine/media/*`, `/timemachine/api/instagram/callback` | tm-api :8000 | stripped | None (Instagram fetches media; Meta redirects) |
 | `/timemachine/api/*` | tm-api :8000 | stripped | Session + Time Machine access |
 | `/timemachine/*` | tm-web :3000 | kept | Same |
+| `/agents`, `/agents/` | Caddy file server (`infrastructure/caddy/agents/index.html`) | | Session + Agent Lab access |
+| `/agents/outreach/*` | agents-outreach :8501 | kept | Same |
+| `/agents/adk/*` | agents-adk :8000 | kept | Same |
+| `/agents/voice/*` | agents-voice :8501 | kept | Same |
 | `/api/*` and anything unmatched under an app | 404 | | |
 
 Config: `infrastructure/caddy/Caddyfile`. Checked end to end by `scripts/smoke/gateway_smoke.py` (30 checks).

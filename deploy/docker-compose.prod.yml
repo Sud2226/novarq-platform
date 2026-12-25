@@ -207,6 +207,53 @@ services:
     cpus: 1.0
     logging: *logging
 
+  # ------------------------------------------------------------------ Agent Lab (profile: agents)
+  # Proof-of-concept agents from awesome-llm-apps (apps/agent-lab). API keys: deploy/env/agents.env.
+  agents-outreach:
+    profiles: [agents]
+    image: novarq/agents-outreach:${AGENTS_TAG:-latest}
+    build: { context: ../apps/agent-lab/outreach }
+    env_file: [{ path: env/agents.env, required: false }]
+    volumes: [agents_outreach:/data]
+    restart: unless-stopped
+    mem_limit: 512m
+    cpus: 0.5
+    logging: *logging
+
+  agents-adk:
+    profiles: [agents]
+    image: novarq/agents-adk:${AGENTS_TAG:-latest}
+    build: { context: ../apps/agent-lab/adk }
+    env_file: [{ path: env/agents.env, required: false }]
+    volumes: [agents_adk:/data]
+    restart: unless-stopped
+    mem_limit: 768m
+    cpus: 1.0
+    logging: *logging
+
+  agents-voice:
+    profiles: [agents]
+    image: novarq/agents-voice:${AGENTS_TAG:-latest}
+    build: { context: ../apps/agent-lab/voice }
+    env_file: [{ path: env/agents.env, required: false }]
+    environment:
+      QDRANT_URL: http://agents-qdrant:6333
+    volumes: [agents_voice:/data]
+    depends_on: [agents-qdrant]
+    restart: unless-stopped
+    mem_limit: 1g
+    cpus: 1.0
+    logging: *logging
+
+  agents-qdrant:
+    profiles: [agents]
+    image: qdrant/qdrant:v1.20.3
+    volumes: [agents_qdrant:/qdrant/storage]
+    restart: unless-stopped
+    mem_limit: 512m
+    cpus: 0.5
+    logging: *logging
+
 volumes:
   pgdata: {}
   insight_storage: {}
@@ -217,3 +264,8 @@ volumes:
   tm_pgdata: { external: true, name: timemachine_pgdata }
   tm_media: { external: true, name: timemachine_media }
   tm_redisdata: { external: true, name: timemachine_redisdata }
+  # Agent Lab (profile: agents)
+  agents_outreach: {}
+  agents_adk: {}
+  agents_voice: {}
+  agents_qdrant: {}

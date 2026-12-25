@@ -61,6 +61,10 @@
 	@tm_public path /timemachine/media/* /timemachine/api/instagram/callback
 	@tm_api path /timemachine/api/*
 	@tm path /timemachine /timemachine/*
+	@agents_home path /agents /agents/
+	@agents_outreach path /agents/outreach /agents/outreach/*
+	@agents_adk path /agents/adk /agents/adk/*
+	@agents_voice path /agents/voice /agents/voice/*
 
 	route {
 		# The gateway check is for Caddy only.
@@ -177,6 +181,43 @@
 		handle @tm {
 			import gate
 			import app tm-web:3000
+		}
+
+		# ---- Agent Lab (POC agents from awesome-llm-apps; profile: agents). Each keeps its prefix:
+		# Streamlit runs with --server.baseUrlPath and ADK with --url_prefix. Access: the "agents" grant.
+		handle @agents_home {
+			import gate
+			root * /etc/caddy/agents
+			rewrite * /index.html
+			file_server
+		}
+		handle @agents_outreach {
+			request_body {
+				max_size 10MB
+			}
+			import gate
+			import app agents-outreach:8501
+		}
+		handle @agents_adk {
+			request_body {
+				max_size 10MB
+			}
+			import gate
+			reverse_proxy agents-adk:8000 {
+				header_up X-Real-IP {remote_host}
+				header_up Cookie "__Host-nvq_session=[^;]*(;\s*|$)" ""
+				flush_interval -1  # agent runs stream their steps (server-sent events)
+			}
+		}
+		handle @agents_voice {
+			request_body {
+				max_size 10MB
+			}
+			import gate
+			import app agents-voice:8501
+		}
+		handle /agents/* {
+			respond 404
 		}
 
 		# ---- Platform shell: launcher, sign-in, account and admin pages
