@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { API, api, getToken, useApi } from "@/lib/api";
-import { ActionButton, Badge, Card, Empty } from "@/components/ui";
+import { ActionButton, Badge, Card } from "@/components/ui";
 import { post, secs, useProject } from "@/components/studio";
 
 const CHECKS: Record<string, string> = { size: "Exact size", frame_rate: "Steady 30 frames per second", h264: "H.264 video", sound: "AAC sound", length: "Full length", no_black_frames: "No black gaps" };
@@ -48,7 +48,8 @@ export default function Preview() {
             {video && <ActionButton onClick={subtitles}>Subtitles (SRT)</ActionButton>}
           </div>
           <div className="scene-tools" style={{ marginTop: 10 }}>{make}
-            {video && <ActionButton onClick={async () => { const n = await post(`projects/${p.id}/duplicate`); await api(`/api/studio/projects/${n.id}`, { method: "PATCH", json: { config: { aspect: other[0] }, title: `${p.title} (${other[1]})` } }); router.push(`/projects/${n.id}/editor`); }}>Copy as {other[1]}</ActionButton>}</div>
+            {video && <ActionButton onClick={async () => { const n = await post(`projects/${p.id}/duplicate`); await api(`/api/studio/projects/${n.id}`, { method: "PATCH", json: { config: { aspect: other[0] }, title: `${p.title} (${other[1]})` } }); router.push(`/projects/${n.id}/editor`); }}>Copy as {other[1]}</ActionButton>}
+            {video && <ActionButton onClick={async () => { const long = p.config.duration <= 180; const n = await post("projects", { idea: `${long ? "Tell this story in more depth as a long video" : "Tell the strongest part of this as a short video"}. ${p.story.concept ?? p.title}\n\n${p.story.narrative ?? ""}`.slice(0, 3900), format: "reel", topic: p.topic, brand_id: p.brand_id, config: { ...p.config, duration: long ? 300 : 45, aspect: long ? "16:9" : "9:16", platform: long ? "YouTube" : "Instagram", auto: false } }); router.push(`/projects/${n.id}/brief`); }}>{p.config.duration <= 180 ? "Write a long version" : "Write a short version"}</ActionButton>}</div>
           {video && <details className="more"><summary>File checks</summary>{Object.entries(m.meta.checks).map(([k, ok]) => <div key={k} className="small">{ok ? "✓" : "✗"} {CHECKS[k] ?? k}</div>)}{!m.meta.checks.no_black_frames && <p className="small muted">A dark stretch was found. Watch it; a night scene can cause this.</p>}</details>}
         </Card>
         <Card title="Caption">
@@ -62,12 +63,14 @@ export default function Preview() {
             </div>
           </div>
         </Card>
-        {video && <Card title="Publish">
-          {p.reel ? <p style={{ marginTop: 0 }}><Badge value={p.reel.status} /> {p.reel.status === "pending_approval" ? <Link href="/approvals">Review it in the approval queue</Link> : <Link href={`/reels/${p.reel.id}`}>Open the post</Link>}</p> : <p className="small muted" style={{ marginTop: 0 }}>Send it to the approval queue. After approval you choose when it goes to Instagram.</p>}
-          {p.config.aspect === "9:16" ? <ActionButton kind={p.reel ? "" : "primary"} disabled={busy} onClick={async () => { await post(`projects/${p.id}/send`, { caption, hashtags }); await reload(); }}>{p.reel ? "Send this version" : "Send for approval"}</ActionButton> : <p className="small muted">Instagram Reels need the vertical shape. Use “Copy as vertical”.</p>}
-          <p className="small muted">For YouTube Shorts, download the MP4 and upload it there. Direct YouTube posting isn’t connected.</p>
+        <Card title="Post to your accounts">
+          <p className="small muted" style={{ marginTop: 0 }}>Instagram, YouTube and Facebook, with text for each one. You review everything before it goes out.</p>
+          <ActionButton kind="primary" disabled={busy} onClick={async () => { const n = await api("/api/social/publications", { method: "POST", json: { source: { type: "project", id: p.id } } }); router.push(`/publish/${n.id}`); }}>Choose accounts</ActionButton>
+        </Card>
+        {video && p.config.duration <= 180 && <Card title="Instagram approval queue">
+          {p.reel ? <p style={{ marginTop: 0 }}><Badge value={p.reel.status} /> {p.reel.status === "pending_approval" ? <Link href="/approvals">Review it in the approval queue</Link> : <Link href={`/reels/${p.reel.id}`}>Open the post</Link>}</p> : <p className="small muted" style={{ marginTop: 0 }}>The original way: someone approves the video first, then it goes to one Instagram account.</p>}
+          {p.config.aspect === "9:16" ? <ActionButton disabled={busy} onClick={async () => { await post(`projects/${p.id}/send`, { caption, hashtags }); await reload(); }}>{p.reel ? "Send this version" : "Send for approval"}</ActionButton> : <p className="small muted">Instagram Reels need the vertical shape. Use “Copy as vertical”.</p>}
         </Card>}
-        {!video && <Card title="Publish"><Empty>Download the slides and post them in the Instagram app. Automatic posting covers Reels only.</Empty></Card>}
       </div>
     </div>
   );

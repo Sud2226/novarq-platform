@@ -20,7 +20,7 @@ from ..services.providers import images, tts, xai, xai_video
 from . import ai, archive, catalog, files, render, research, usage
 from .models import BrandProfile, StudioMedia, StudioProject, StudioScene, StudioVersion
 
-SCENE_FIELDS = ["title", "duration", "narration", "visual", "image_prompt", "video_prompt", "camera", "lighting", "environment", "characters", "on_screen_text", "text_position", "transition", "audio_direction",
+SCENE_FIELDS = ["title", "chapter", "duration", "narration", "visual", "image_prompt", "video_prompt", "camera", "lighting", "environment", "characters", "on_screen_text", "text_position", "transition", "audio_direction",
                 "archive_query", "image_id", "clip_id", "voice_id"]
 DEFAULT_AUDIO = {"music": "uplifting", "music_id": None, "music_volume": 0.6, "voice_volume": 1.0, "voice": "", "voice_name": "", "speed": 1.0, "emotion": "natural", "pronunciation": [], "subtitles": True, "narration_id": None}
 
@@ -138,13 +138,13 @@ def make_research(pid: int, user: str, say) -> None:
     say(f"{len(r['facts'])} facts found, each with its source sentence")
 
 
-def make_story(pid: int, user: str, feedback: str = "") -> None:
+def make_story(pid: int, user: str, feedback: str = "", say=lambda m: None) -> None:
     with session_scope() as db:
         p = db.get(StudioProject, pid)
         if scenes_of(db, pid):
             snapshot(db, p, "Before a new story", user)
             db.commit()
-        d = ai.story(db, p, user, feedback)
+        d = ai.story(db, p, user, feedback, say)
         p.story, p.audio = d["story"], {**DEFAULT_AUDIO, **(p.audio or {}), "music": (p.audio or {}).get("music") or d["music_mood"]}
         replace_scenes(db, p, d["scenes"])
 
@@ -353,9 +353,9 @@ def make_video(pid: int, user: str, say) -> int:
             caps += lines
             if voice:
                 voices.append((t0 + 0.12, str(storage.local_path(voice.key))))
-            still = cv2.imread(str(storage.local_path(img.key)), cv2.IMREAD_COLOR) if img and not clip else None
+            still = str(storage.local_path(img.key)) if img and not clip else None
             shots.append(render.Shot(t0, t1, image=still, clip=str(storage.local_path(clip.key)) if clip else None, camera=d["camera"], transition=d["transition"], text=d["on_screen_text"], text_position=d["text_position"],
-                                     captions=lines, note=note_for(p, clip or img)))
+                                     captions=lines, note=note_for(p, clip or img), chapter=d["chapter"]))
         if own:
             voices = [(0.0, str(storage.local_path(own.key)))]
         music = db.get(Asset, a["music_id"]) if a["music_id"] else None
@@ -367,8 +367,9 @@ def make_video(pid: int, user: str, say) -> int:
     out = storage.local_path(key)
     say("waiting for a free slot")
     with render.one_at_a_time():
-        cover = render.render(shots, look, voices, str(out), music=a["music"], music_file=music_file, music_volume=a["music_volume"], voice_volume=a["voice_volume"], progress=lambda pct: say(f"assembling the video: {pct}%"))
+        cover = render.render_any(shots, look, voices, str(out), music=a["music"], music_file=music_file, music_volume=a["music_volume"], voice_volume=a["voice_volume"], progress=lambda pct: say(f"assembling the video: {pct}%"))
         checks = render.check(str(out), look.size, round(spans[-1][1] * render.FPS) / render.FPS)
+    chapters = [{"at": round(s.start, 1), "title": s.chapter} for i, s in enumerate(shots) if s.chapter and (i == 0 or s.chapter != shots[i - 1].chapter)]
     bad = [k for k, ok in checks.items() if not ok and k != "no_black_frames"]
     if bad:
         raise RuntimeError(f"The finished video failed these checks: {', '.join(bad)}")
@@ -378,7 +379,7 @@ def make_video(pid: int, user: str, say) -> int:
     with session_scope() as db:
         p = db.get(StudioProject, pid)
         m = StudioMedia(kind="render", origin="render", key=key, mime="video/mp4", project_id=pid, width=look.size[0], height=look.size[1], duration=spans[-1][1], size=out.stat().st_size, created_by=user, name=title,
-                        meta={"cover_key": cover_key, "checks": checks, "srt": render.srt(caps), "credits": credits, "clips": sum(1 for s in shots if s.clip), "stills": sum(1 for s in shots if not s.clip)})
+                        meta={"cover_key": cover_key, "checks": checks, "srt": render.srt(caps), "chapters": chapters, "credits": credits, "clips": sum(1 for s in shots if s.clip), "stills": sum(1 for s in shots if not s.clip)})
         db.add(m)
         db.flush()
         p.render_id = m.id

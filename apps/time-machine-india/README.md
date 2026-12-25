@@ -7,6 +7,8 @@ A working studio that researches, scripts, illustrates, animates, scores, render
 
 **Universal studio:** videos, pictures, carousels and stories on any subject. See [docs/STUDIO.md](docs/STUDIO.md).
 
+**Social publishing:** several Instagram accounts, YouTube channels and Facebook Pages from one place. See [docs/SOCIAL_PUBLISHING.md](docs/SOCIAL_PUBLISHING.md).
+
 ## What works today (MVP)
 
 | Capability | Status | Engine |

@@ -30,6 +30,11 @@ export default function Settings() {
             <Badge value={p.instagram.label ?? (p.instagram.configured ? "configured" : "not configured")} tone={p.instagram.status === "connected" ? "good" : ["validation_failed", "token_expired", "reauthorization_required", "integration_error"].includes(p.instagram.status) ? "bad" : p.instagram.configured ? "info" : "warn"} />
             <span className="muted">›</span>
           </Link>
+          <Link href="/settings/connections" className="integ-link" style={{ marginBottom: 14 }}>
+            <span className="avatar" style={{ width: 38, height: 38, fontSize: 16 }}>YF</span>
+            <span className="grow"><b>YouTube and Facebook</b><div className="small muted">One-time setup so channels and Pages can be connected</div></span>
+            <span className="muted">›</span>
+          </Link>
           <Link href="/settings/ai" className="integ-link" style={{ marginBottom: 14 }}>
             <span className="avatar" style={{ width: 38, height: 38, fontSize: 16 }}>AI</span>
             <span className="grow"><b>AI providers and spending</b><div className="small muted">Test writing, pictures, clips and voice, and see this month's cost</div></span>

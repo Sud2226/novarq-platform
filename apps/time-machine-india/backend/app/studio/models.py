@@ -45,6 +45,7 @@ class StudioScene(Base):
     project_id: Mapped[int] = mapped_column(ForeignKey("studio_projects.id", ondelete="CASCADE"), index=True)
     position: Mapped[int] = mapped_column(Integer)
     title: Mapped[str] = mapped_column(String(160), default="")
+    chapter: Mapped[str] = mapped_column(String(160), default="")  # long videos (migration 5)
     duration: Mapped[float] = mapped_column(Float, default=5.0)
     narration: Mapped[str] = mapped_column(Text, default="")
     visual: Mapped[str] = mapped_column(Text, default="")

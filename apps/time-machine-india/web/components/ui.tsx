@@ -7,6 +7,7 @@ const STATUS_COLORS: Record<string, string> = {
   verified: "good", source_checked: "info", candidate: "muted", rejected: "bad",
   draft: "muted", generating: "info", failed: "bad", pending_approval: "warn", approved: "good",
   scheduled: "info", published: "good", publishing: "info", retry_wait: "warn", cancelled: "muted",
+  needs_reauth: "bad", uploading: "info", processing: "info",
   done: "good", running: "info", queued: "muted", skipped: "muted", revoked: "bad",
 };
 

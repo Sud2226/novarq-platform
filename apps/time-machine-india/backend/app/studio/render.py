@@ -24,7 +24,7 @@ FPS, FADE = 30, 0.4
 class Shot:
     start: float
     end: float
-    image: np.ndarray | None = None
+    image: np.ndarray | str | None = None  # a path is opened only when its scene comes up, so long videos fit in memory
     clip: str | None = None
     camera: str = "push_in"
     transition: str = "crossfade"
@@ -32,6 +32,7 @@ class Shot:
     text_position: str = "top"
     captions: list[tuple[float, float, str]] = field(default_factory=list)  # absolute seconds
     note: str = ""  # photo credit or AI label
+    chapter: str = ""
     state: dict = field(default_factory=dict)
 
 
@@ -185,7 +186,7 @@ def picture(s: Shot, t: float, w: int, h: int) -> np.ndarray:
             s.state["clip"] = Clip(s.clip, w, h)
         return s.state["clip"].at(t - s.start)
     if "base" not in s.state:
-        s.state["base"] = cover(s.image, w, h)
+        s.state["base"] = cover(cv2.imread(s.image, cv2.IMREAD_COLOR) if isinstance(s.image, str) else s.image, w, h)
     (z0, x0, y0), (z1, x1, y1) = MOVES.get(s.camera, MOVES["push_in"])
     k = min(1.0, max(0.0, (t - s.start) / max(0.1, s.end + FADE - s.start)))
     e = k * 0.7 + ease(k) * 0.3
@@ -271,7 +272,7 @@ def mix(duration: float, shots: list[Shot], voices: list[tuple[float, str]], mus
 
 # ------------------------------------------------------------------ video
 def render(shots: list[Shot], look: Look, voices: list[tuple[float, str]], out_path: str, *, music: str = "uplifting", music_file: str | None = None, music_volume: float = 0.6, voice_volume: float = 1.0,
-           progress=lambda pct: None) -> str:
+           progress=lambda pct: None, part: bool = False) -> str:
     """Writes the MP4 and returns the path of a cover picture beside it."""
     w, h = look.size
     duration, total = shots[-1].end, int(round(shots[-1].end * FPS))
@@ -282,7 +283,7 @@ def render(shots: list[Shot], look: Look, voices: list[tuple[float, str]], out_p
         wav = str(Path(tmp) / "mix.wav")
         audio.write_wav(wav, mix(duration, shots, voices, music, music_file, music_volume, voice_volume))
         cmd = ["ffmpeg", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{w}x{h}", "-r", str(FPS), "-i", "-", "-i", wav, "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-preset", "veryfast",
-               "-crf", "21", "-profile:v", "high", "-pix_fmt", "yuv420p", "-g", "15", "-keyint_min", "15", "-sc_threshold", "0", "-maxrate", "10M", "-bufsize", "20M", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
+               "-crf", "21", "-profile:v", "high", "-pix_fmt", "yuv420p", "-g", "15", "-keyint_min", "15", "-sc_threshold", "0", "-maxrate", "10M", "-bufsize", "20M", *(["-c:a", "pcm_s16le"] if part else ["-c:a", "aac", "-b:a", "192k"]), "-ar", "48000", "-ac", "2",
                "-movflags", "+faststart", "-t", f"{total / FPS:.3f}", out_path]
         proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
         err = b""
@@ -319,13 +320,59 @@ def render(shots: list[Shot], look: Look, voices: list[tuple[float, str]], out_p
     return cover_path
 
 
+PART = 200  # seconds rendered in one go; longer videos are made in parts to keep memory low
+
+
+def parts(shots: list[Shot]) -> list[list[Shot]]:
+    """Up to PART seconds each, breaking at chapters where possible."""
+    out: list[list[Shot]] = [[]]
+    for s in shots:
+        cur = out[-1]
+        if cur and (s.end - cur[0].start > PART or (s.chapter and s.chapter != cur[-1].chapter and s.start - cur[0].start > PART / 3)):
+            out.append([])
+        out[-1].append(s)
+    return out
+
+
+def render_any(shots: list[Shot], look: Look, voices: list[tuple[float, str]], out_path: str, *, progress=lambda pct: None, **kw) -> str:
+    if shots[-1].end <= PART * 1.2:
+        return render(shots, look, voices, out_path, progress=progress, **kw)
+    from dataclasses import replace
+
+    total, first = shots[-1].end, None
+    with tempfile.TemporaryDirectory(dir=Path(out_path).parent) as tmp:
+        names = []
+        for n, group in enumerate(parts(shots)):
+            t0, t1 = group[0].start, group[-1].end
+            moved = [replace(s, start=round(s.start - t0, 3), end=round(s.end - t0, 3), captions=[(a - t0, b - t0, c) for a, b, c in s.captions], state={}) for s in group]
+            here = []
+            for i, (at, path) in enumerate(voices):
+                if at == 0 and len(voices) == 1:  # one recording over the whole video: cut out this part
+                    cut = str(Path(tmp) / f"voice_{n}.wav")
+                    subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", f"{t0:.3f}", "-t", f"{t1 - t0:.3f}", "-i", path, "-ac", "1", cut], check=True, timeout=600)
+                    here.append((0.0, cut))
+                elif t0 <= at < t1:
+                    here.append((at - t0, path))
+            name = str(Path(tmp) / f"part_{n:03d}.mov")
+            pic = render(moved, look, here, name, part=True, progress=lambda pct, a=t0, d=t1 - t0: progress(int(100 * (a + d * pct / 100) / total)), **kw)
+            first = first or pic
+            names.append(name)
+        (Path(tmp) / "list.txt").write_text("".join(f"file '{x}'\n" for x in names))
+        r = subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", str(Path(tmp) / "list.txt"), "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", out_path], capture_output=True, timeout=3600)
+        if r.returncode:
+            raise RuntimeError(f"FFmpeg couldn't join the video: {r.stderr.decode(errors='ignore')[-300:]}")
+        cover_path = str(Path(out_path).with_suffix(".jpg"))
+        Path(first).replace(cover_path)
+    return cover_path
+
+
 def check(path: str, size: tuple[int, int], seconds: float) -> dict:
     from .files import probe
 
     p = probe(Path(path))
     v, a = p["video"] or {}, p["audio"] or {}
     num, den = (v.get("r_frame_rate") or "0/1").split("/")
-    black = subprocess.run(["ffmpeg", "-v", "info", "-i", path, "-vf", "blackdetect=d=0.1:pix_th=0.04", "-an", "-f", "null", "-"], capture_output=True, text=True, timeout=600).stderr.count("black_start")
+    black = subprocess.run(["ffmpeg", "-v", "info", "-i", path, "-vf", "blackdetect=d=0.1:pix_th=0.04", "-an", "-f", "null", "-"], capture_output=True, text=True, timeout=3600).stderr.count("black_start")
     return {"size": [v.get("width"), v.get("height")] == list(size), "frame_rate": int(num) == FPS * int(den), "h264": v.get("codec_name") == "h264", "sound": a.get("codec_name") == "aac",
             "length": abs(p["duration"] - seconds) < 0.2, "no_black_frames": black == 0}
 

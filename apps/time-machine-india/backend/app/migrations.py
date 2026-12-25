@@ -71,7 +71,16 @@ def m4_trend_intelligence(conn: Connection) -> None:
     _add_columns(conn, "reels", {"trend_topic_id": ("INTEGER", "INTEGER"), "predicted_score": ("FLOAT", "DOUBLE PRECISION")})
 
 
-MIGRATIONS = [(1, m1_baseline), (2, m2_instagram_integration), (3, m3_unified_login), (4, m4_trend_intelligence)]
+def m5_social_publishing(conn: Connection) -> None:
+    """New social tables come from create_all(); these extend sign-ins and long-video scenes."""
+    s = ("VARCHAR(200) NOT NULL DEFAULT ''",) * 2
+    if inspect(conn).has_table("oauth_states"):
+        _add_columns(conn, "oauth_states", {"platform": ("VARCHAR(20) NOT NULL DEFAULT 'instagram'",) * 2, "owner": s, "owner_name": s, "return_to": s, "verifier": s})
+    if inspect(conn).has_table("studio_scenes"):
+        _add_columns(conn, "studio_scenes", {"chapter": s})
+
+
+MIGRATIONS = [(1, m1_baseline), (2, m2_instagram_integration), (3, m3_unified_login), (4, m4_trend_intelligence), (5, m5_social_publishing)]
 
 
 def run(engine) -> list[int]:

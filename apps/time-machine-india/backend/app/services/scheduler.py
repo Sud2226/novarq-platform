@@ -1,6 +1,7 @@
 """Scheduling: claim due jobs, schedule approved reels, fill weekly slots (opt-in), refresh tokens/insights."""
 from __future__ import annotations
 
+import logging
 from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -12,6 +13,10 @@ from ..jobs import enqueue
 from ..models import (Episode, InstagramAccount, MediaInsight, PublishingPolicy, PublishJob, PublishStatus, Reel,
                       ReelStatus, ScheduleSlot)
 from .approvals import require_approval
+
+
+log = logging.getLogger("tm.scheduler")
+LONG_JOBS = {"studio_render": 300, "studio_media": 240, "studio_story": 120, "studio_brief": 300, "studio_social_upload": 200, "studio_social_fit": 200}  # minutes; long videos take hours
 
 
 class ScheduleError(ValueError):
@@ -104,8 +109,8 @@ def recover_jobs(now: datetime | None = None) -> dict:
         for job in s.scalars(select(Job).where(Job.status == "queued")).all():
             if now - _utc(job.created_at) > timedelta(minutes=10):
                 redispatch.append(job.id)
-        for job in s.scalars(select(Job).where(Job.status == "running", (Job.kind == "generate_reel") | Job.kind.like("trends_%") | Job.kind.like("studio_%"))).all():
-            if now - _utc(job.created_at) > timedelta(minutes=45):
+        for job in s.scalars(select(Job).where(Job.status == "running", (Job.kind == "generate_reel") | (Job.kind == "social_stats") | Job.kind.like("trends_%") | Job.kind.like("studio_%"))).all():
+            if now - _utc(job.created_at) > timedelta(minutes=LONG_JOBS.get(job.kind, 45)):
                 job.status, job.error = "failed", "Worker stopped before finishing (recovered by scheduler)."
                 job.finished_at = now
                 reel = s.get(Reel, job.reel_id) if job.reel_id else None
@@ -214,6 +219,13 @@ def tick(now: datetime | None = None) -> dict:
     if published and (last is None or now - _utc(last) > timedelta(hours=6)):
         enqueue("refresh_insights")
         out["insights"] = "queued"
+    try:
+        from ..social.engine import tick as social_tick
+
+        out["social"] = social_tick(now)
+    except Exception as e:  # noqa: BLE001
+        log.exception("social publishing tick failed")
+        out["social_error"] = str(e)
     try:  # trend research must never hold up publishing
         from ..trends.schedules import run_due
 

@@ -18,10 +18,17 @@ const PATHS: Record<string, string> = {
   list: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01",
   check: "M5 12.500l4.500 4.500L19 7.500",
   camera: "M4 8h3l2-2h6l2 2h3v11H4zM9 13a3 3 0 1 0 6 0 3 3 0 1 0-6 0",
+  accounts: "M9 11a3.5 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7M3 20c0-3.500 2.500-6 6-6s6 2.500 6 6M16 4.500a3.500 3.500 0 0 1 0 6.500M18 14.500c2 .8 3 2.800 3 5.500",
+  send: "M4 12h9M4 7h13M4 17h6M15 14l3-3 3 3M18 11v9",
+  queue: "M5 6h14M5 12h14M5 18h8",
+  film: "M4 5h16v14H4zM8 5v14M16 5v14M4 9.500h4M4 14.500h4M16 9.500h4M16 14.500h4",
+  instagram: "M8 4h8a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4zM8.500 12a3.500 3.500 0 1 0 7 0 3.500 3.500 0 1 0-7 0M17 7h.01",
+  youtube: "M3.500 8a2.500 2.500 0 0 1 2.300-2.400 90 90 0 0 1 12.400 0A2.500 2.500 0 0 1 20.500 8a40 40 0 0 1 0 8 2.500 2.500 0 0 1-2.300 2.400 90 90 0 0 1-12.400 0A2.500 2.500 0 0 1 3.500 16a40 40 0 0 1 0-8zM10 9l5 3-5 3z",
+  facebook: "M14 21v-8h3l.5-3.500H14V7.500c0-1 .5-1.700 1.800-1.700h1.900V3c-.5 0-1.500-.1-2.500-.1-2.600 0-4.400 1.600-4.400 4.400v2.200H7.500V13h3.300v8",
   back: "M10 6l-6 6 6 6M4 12h16",
   clock: "M4 12a8 8 0 1 0 16 0 8 8 0 1 0-16 0M12 7.500V12l3 2",
 };
 
-export function Icon({ name }: { name: string }) {
-  return <svg className="ico" viewBox="0 0 24 24" aria-hidden="true"><path d={PATHS[name] ?? PATHS.folder} /></svg>;
+export function Icon({ name, label }: { name: string; label?: string }) {
+  return <svg className="ico" viewBox="0 0 24 24" {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })}><path d={PATHS[name] ?? PATHS.folder} /></svg>;
 }

@@ -37,7 +37,7 @@ export default function Story() {
       </div>
       <div>
         <Card title={slides ? "Slides" : "Scenes"}>
-          <ol className="plain">{p.scenes.map((x: any) => <li key={x.id}><b>{x.title}</b> {!slides && <span className="muted small">{secs(x.start)} to {secs(x.end)}</span>}</li>)}</ol>
+          <ol className="plain">{p.scenes.map((x: any) => <li key={x.id}>{x.chapter && x.chapter !== p.scenes[p.scenes.indexOf(x) - 1]?.chapter && <div className="small" style={{ color: "var(--accent)" }}>{x.chapter}</div>}<b>{x.title}</b> {!slides && <span className="muted small">{secs(x.start)} to {secs(x.end)}</span>}</li>)}</ol>
           <Link className="btn primary" style={{ display: "inline-block", marginTop: 12 }} href={`/projects/${p.id}/storyboard`}>{slides ? "Open the slides" : "Open the storyboard"}</Link>
         </Card>
         <Card title="Write it again">

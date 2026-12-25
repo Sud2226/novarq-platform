@@ -19,6 +19,7 @@ from .models import Series
 from .routers import analytics, integrations, publishing, reels, research, series, system
 from .security import require_api_token, rotate_secrets
 from .storage import media_root
+from .social.router import callback_router as social_callback, router as social_router
 from .studio.router import public as studio_files, router as studio_router
 from .trends.router import router as trends_router
 
@@ -62,9 +63,10 @@ app.add_middleware(CORSMiddleware, allow_origins=[settings.web_origin], allow_cr
 
 guard = [Depends(require_api_token)]
 for r in (system.router, research.router, series.router, reels.router, publishing.router, analytics.router,
-          integrations.router, trends_router, studio_router):
+          integrations.router, trends_router, studio_router, social_router):
     app.include_router(r, dependencies=guard)
 app.include_router(publishing.oauth_router)
+app.include_router(social_callback)  # checks the sign-in itself: a browser comes back here from Google or Meta
 app.include_router(studio_files)  # signed, expiring links
 
 

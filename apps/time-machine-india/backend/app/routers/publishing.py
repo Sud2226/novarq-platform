@@ -6,7 +6,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -20,22 +20,26 @@ from ..serializers import account as ser_acct, publish_job as ser_pj
 from ..services import ig_integration as igsvc, instagram as ig, scheduler
 from ..services.ig_config import resolve, web_base
 from ..services.approvals import ApprovalRequired, require_approval
+from ..social import access
+from ..social.models import SocialAccount
 
 router = APIRouter(prefix="/api", tags=["publishing"])
 oauth_router = APIRouter(prefix="/api", tags=["oauth"])  # no studio auth: Meta redirects here
 
 
 @router.get("/instagram/accounts")
-def accounts(db: Session = Depends(get_db, scope="function")):
+def accounts(request: Request, db: Session = Depends(get_db, scope="function")):
     cfg = resolve(db)
+    mine = access.instagram_ids(db, request)
+    default = igsvc.default_account(db)
     return {"configured": cfg.ready, "source": cfg.source, "redirect_uri": cfg.redirect_uri, "scopes": cfg.scopes,
-            "default_account_id": (igsvc.default_account(db).id if igsvc.default_account(db) else None),
+            "default_account_id": default.id if default and default.id in mine else None,
             "accounts": [{**ser_acct(a), **igsvc.account_view(db, a, cfg)}
-                         for a in db.scalars(select(InstagramAccount).order_by(InstagramAccount.id)).all()]}
+                         for a in db.scalars(select(InstagramAccount).where(InstagramAccount.id.in_(mine)).order_by(InstagramAccount.id)).all()]}
 
 
 @router.get("/instagram/connect")
-def connect(account_id: int | None = None, db: Session = Depends(get_db, scope="function")):
+def connect(request: Request, account_id: int | None = None, return_to: str = "", db: Session = Depends(get_db, scope="function")):
     """Start Unified Login (Facebook Login for Business). `account_id` = reauthorize that account."""
     cfg = resolve(db)
     if cfg.secret_error:
@@ -46,10 +50,12 @@ def connect(account_id: int | None = None, db: Session = Depends(get_db, scope="
         raise HTTPException(409, "Save the Unified Login Configuration ID in Settings → Integrations → Instagram first.")
     if not cfg.encryption_ready:
         raise HTTPException(409, "Set APP_SECRET_KEY on the server first so access tokens can be encrypted at rest.")
-    if account_id is not None and db.get(InstagramAccount, account_id) is None:
-        raise HTTPException(404, "Account not found")
+    if account_id is not None:
+        access.instagram(db, account_id, request, manage=True)
+    who = access.me(request)
     state = secrets.token_urlsafe(24)
-    db.add(OAuthState(state=state, redirect_uri=cfg.redirect_uri, app_id=cfg.app_id, expected_account_id=account_id))
+    db.add(OAuthState(state=state, redirect_uri=cfg.redirect_uri, app_id=cfg.app_id, expected_account_id=account_id, owner=who.id, owner_name=who.name[:120],
+                      return_to="/accounts" if return_to == "/accounts" else ""))
     return {"url": ig.authorize_url(state, cfg, cfg.redirect_uri), "redirect_uri": cfg.redirect_uri}
 
 
@@ -64,10 +70,10 @@ def callback(code: str | None = None, state: str | None = None, error: str | Non
     web = web_base(cfg)
 
     def back(**q):
-        return RedirectResponse(f"{web}{SETTINGS_PATH}?{urlencode(q)}", status_code=303)
+        return RedirectResponse(f"{web}{(st.return_to if st else '') or SETTINGS_PATH}?{urlencode(q)}", status_code=303)
     st = db.get(OAuthState, state or "") if state else None
     created = (st.created_at.replace(tzinfo=timezone.utc) if st.created_at.tzinfo is None else st.created_at) if st else None
-    if not st or st.used or datetime.now(timezone.utc) - created > timedelta(minutes=15):
+    if not st or st.used or st.platform != "instagram" or datetime.now(timezone.utc) - created > timedelta(minutes=15):
         return back(error="Login session expired or invalid (state check failed). Please start the connection again.")
     st.used = True  # single use, also when Meta reports an error
     if error or error_code:
@@ -101,8 +107,13 @@ def callback(code: str | None = None, state: str | None = None, error: str | Non
                     "Instagram account. It must be a Business or Creator account.")
     now = datetime.now(timezone.utc)
     saved: list[InstagramAccount] = []
+    access.mirror_instagram(db)
     for me in profiles:  # one token covers every account the person shared
         acct = db.scalar(select(InstagramAccount).where(InstagramAccount.ig_user_id == me["id"]))
+        other = db.scalar(select(SocialAccount).where(SocialAccount.ig_id == acct.id)) if acct else None
+        if other and other.active and st.owner and other.owner not in ("", st.owner) and not other.shared:
+            failed.append(f"@{me.get('username')}: it is already connected by another person here")
+            continue
         if acct is None:
             acct = InstagramAccount(ig_user_id=me["id"], access_token_enc=token_enc)
             db.add(acct)
@@ -114,7 +125,14 @@ def callback(code: str | None = None, state: str | None = None, error: str | Non
         db.flush()
         igsvc.clear_test_for(db, acct.id)
         saved.append(acct)
+    if not saved:
+        return back(error="; ".join(failed))
     igsvc.ensure_default(db)
+    # from the Accounts page a new account is the person's own; from Settings it belongs to the team, as before
+    if st.owner:
+        from ..social import service
+
+        service.claim_instagram(db, [a.id for a in saved], st.owner, st.owner_name, private=bool(st.return_to))
     names = ", @".join(a.username or a.ig_user_id for a in saved)
     q = {"connected": names}
     warnings = [f"Couldn't connect {f}" for f in failed]
@@ -138,15 +156,15 @@ def disconnect_account(db: Session, a: InstagramAccount) -> None:
 
 
 @router.delete("/instagram/accounts/{account_id}")
-def disconnect(account_id: int, db: Session = Depends(get_db, scope="function")):
-    a = db.get(InstagramAccount, account_id) or _404()
+def disconnect(account_id: int, request: Request, db: Session = Depends(get_db, scope="function")):
+    a = access.instagram(db, account_id, request, manage=True)
     disconnect_account(db, a)
     return ser_acct(a)
 
 
 @router.get("/instagram/accounts/{account_id}/limit")
-def limit(account_id: int, db: Session = Depends(get_db, scope="function")):
-    a = db.get(InstagramAccount, account_id) or _404()
+def limit(account_id: int, request: Request, db: Session = Depends(get_db, scope="function")):
+    a = access.instagram(db, account_id, request)
     if not a.active:
         raise HTTPException(409, "Account disconnected")
     try:
@@ -158,16 +176,16 @@ def limit(account_id: int, db: Session = Depends(get_db, scope="function")):
 
 # ------------------------------------------------------------------ publish jobs
 @router.get("/publish-jobs")
-def list_jobs(status: str | None = None, db: Session = Depends(get_db, scope="function")):
-    q = select(PublishJob).order_by(PublishJob.scheduled_at.desc()).limit(300)
+def list_jobs(request: Request, status: str | None = None, db: Session = Depends(get_db, scope="function")):
+    q = select(PublishJob).where(PublishJob.account_id.in_(access.instagram_ids(db, request))).order_by(PublishJob.scheduled_at.desc()).limit(300)
     if status:
         q = q.where(PublishJob.status.in_(status.split(",")))
     return [ser_pj(p, db.get(Reel, p.reel_id)) for p in db.scalars(q).all()]
 
 
 @router.post("/publish-jobs/{job_id}/retry")
-def retry(job_id: int, db: Session = Depends(get_db, scope="function")):
-    pj = db.get(PublishJob, job_id) or _404()
+def retry(job_id: int, request: Request, db: Session = Depends(get_db, scope="function")):
+    pj = _job(db, job_id, request)
     if pj.status not in (PublishStatus.failed.value, PublishStatus.retry_wait.value):
         raise HTTPException(409, f"Job is {pj.status}")
     reel = db.get(Reel, pj.reel_id)
@@ -183,8 +201,8 @@ def retry(job_id: int, db: Session = Depends(get_db, scope="function")):
 
 
 @router.post("/publish-jobs/{job_id}/cancel")
-def cancel(job_id: int, db: Session = Depends(get_db, scope="function")):
-    pj = db.get(PublishJob, job_id) or _404()
+def cancel(job_id: int, request: Request, db: Session = Depends(get_db, scope="function")):
+    pj = _job(db, job_id, request)
     if pj.status not in (PublishStatus.scheduled.value, PublishStatus.retry_wait.value, PublishStatus.failed.value):
         raise HTTPException(409, f"Can't cancel a job that is {pj.status}")
     pj.status = PublishStatus.cancelled.value
@@ -197,7 +215,7 @@ def cancel(job_id: int, db: Session = Depends(get_db, scope="function")):
 
 # ------------------------------------------------------------------ calendar + weekly slots
 @router.get("/calendar")
-def calendar(month: str | None = None, db: Session = Depends(get_db, scope="function")):
+def calendar(request: Request, month: str | None = None, db: Session = Depends(get_db, scope="function")):
     pol = scheduler.policy(db)
     zone = ZoneInfo(pol.timezone)
     today = datetime.now(zone).date()
@@ -205,7 +223,7 @@ def calendar(month: str | None = None, db: Session = Depends(get_db, scope="func
     first, last = date(y, m, 1), date(y, m, monthrange(y, m)[1])
     a = datetime.combine(first, time.min, zone).astimezone(timezone.utc)
     b = datetime.combine(last + timedelta(days=1), time.min, zone).astimezone(timezone.utc)
-    jobs = db.scalars(select(PublishJob).where(PublishJob.scheduled_at >= a, PublishJob.scheduled_at < b)).all()
+    jobs = db.scalars(select(PublishJob).where(PublishJob.account_id.in_(access.instagram_ids(db, request)), PublishJob.scheduled_at >= a, PublishJob.scheduled_at < b)).all()
     series = {s.id: s for s in db.scalars(select(Series)).all()}
     slots = db.scalars(select(ScheduleSlot).order_by(ScheduleSlot.weekday, ScheduleSlot.time_local)).all()
     projected = []
@@ -244,7 +262,9 @@ class SlotIn(BaseModel):
 
 
 @router.post("/slots")
-def create_slot(body: SlotIn, db: Session = Depends(get_db, scope="function")):
+def create_slot(body: SlotIn, request: Request, db: Session = Depends(get_db, scope="function")):
+    if body.account_id is not None:
+        access.instagram(db, body.account_id, request)
     sl = ScheduleSlot(**body.model_dump())
     db.add(sl)
     db.flush()
@@ -260,7 +280,9 @@ class SlotPatch(BaseModel):
 
 
 @router.patch("/slots/{slot_id}")
-def patch_slot(slot_id: int, body: SlotPatch, db: Session = Depends(get_db, scope="function")):
+def patch_slot(slot_id: int, body: SlotPatch, request: Request, db: Session = Depends(get_db, scope="function")):
+    if body.account_id is not None:
+        access.instagram(db, body.account_id, request)
     sl = db.get(ScheduleSlot, slot_id) or _404()
     for k, v in body.model_dump(exclude_unset=True).items():
         setattr(sl, k, v)
@@ -272,6 +294,13 @@ def delete_slot(slot_id: int, db: Session = Depends(get_db, scope="function")):
     sl = db.get(ScheduleSlot, slot_id) or _404()
     db.delete(sl)
     return {"deleted": slot_id}
+
+
+def _job(db: Session, job_id: int, request: Request) -> PublishJob:
+    pj = db.get(PublishJob, job_id)
+    if pj is None or pj.account_id not in access.instagram_ids(db, request):
+        _404()
+    return pj
 
 
 def _404():

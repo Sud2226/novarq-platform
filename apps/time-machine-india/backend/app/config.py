@@ -85,7 +85,15 @@ class Settings(BaseSettings):
 
     # --- Universal studio --------------------------------------------------
     studio_monthly_budget_usd: float = 0  # 0 = no limit; otherwise paid calls stop at this estimated total
-    studio_max_seconds: int = 180
+    studio_max_seconds: int = 1800  # long videos are written and rendered in chapters
+
+    # --- Social publishing -------------------------------------------------
+    youtube_client_id: str = ""  # Google OAuth client; can also be saved in Settings
+    youtube_client_secret: str = ""
+    facebook_login_config_id: str = ""  # optional Facebook Login for Business configuration for Pages
+    social_accounts_per_user: int = 0  # 0 = no limit
+    social_max_attempts: int = 5
+    social_max_upload_mb: int = 2000
 
     # --- AI Trend Intelligence --------------------------------------------
     trends_enabled: bool = True

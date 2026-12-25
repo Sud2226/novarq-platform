@@ -125,4 +125,14 @@ def rotate_secrets() -> int:
                 r.app_secret_enc, n = reencrypt(r.app_secret_enc), n + 1
             except InvalidToken:
                 pass
+        from .social.models import SocialAccount, SocialApp
+
+        for row, cols in [(x, ("token_enc", "refresh_enc")) for x in db.query(SocialAccount).all()] + [(x, ("secret_enc",)) for x in db.query(SocialApp).all()]:
+            for col in cols:
+                if getattr(row, col):
+                    try:
+                        setattr(row, col, reencrypt(getattr(row, col)))
+                        n += 1
+                    except InvalidToken:
+                        pass
     return n

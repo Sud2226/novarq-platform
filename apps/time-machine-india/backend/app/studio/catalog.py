@@ -11,6 +11,7 @@ FORMATS = {
 }
 ASPECTS = {"9:16": "Vertical 1080 x 1920", "16:9": "Horizontal 1920 x 1080", "1:1": "Square 1080 x 1080", "4:5": "Portrait 1080 x 1350", "3:4": "Portrait 1080 x 1440", "4:3": "Landscape 1440 x 1080"}
 DURATIONS = [15, 30, 45, 60, 90]
+LONG_DURATIONS = [120, 300, 600, 900, 1800]  # written and rendered in chapters
 PLATFORMS = ["Instagram", "YouTube Shorts", "YouTube", "Facebook", "LinkedIn", "WhatsApp"]
 TONES = ["Inspiring", "Emotional", "Nostalgic", "Educational", "Funny", "Professional", "Dramatic", "Friendly"]
 STYLES = {
@@ -38,5 +39,5 @@ RESOLUTIONS = {"1k": "Standard (1K)", "2k": "High (2K)"}
 
 
 def public() -> dict:
-    return {"languages": LANGUAGES, "formats": FORMATS, "aspects": ASPECTS, "durations": DURATIONS, "platforms": PLATFORMS, "tones": TONES, "styles": {k: v[0] for k, v in STYLES.items()}, "lighting": LIGHTING,
+    return {"languages": LANGUAGES, "formats": FORMATS, "aspects": ASPECTS, "durations": DURATIONS, "long_durations": LONG_DURATIONS, "platforms": PLATFORMS, "tones": TONES, "styles": {k: v[0] for k, v in STYLES.items()}, "lighting": LIGHTING,
             "compositions": COMPOSITIONS, "palettes": PALETTES, "cameras": CAMERAS, "transitions": TRANSITIONS, "emotions": EMOTIONS, "moods": list(MOODS), "resolutions": RESOLUTIONS}

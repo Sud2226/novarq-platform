@@ -133,7 +133,60 @@ def fit(scenes: list[dict], total: float) -> list[dict]:
     return scenes
 
 
-def story(db, project: StudioProject, actor: str, feedback: str = "") -> dict:
+LONG = 150  # seconds; longer videos are planned in chapters first
+
+
+def long_story(db, project: StudioProject, actor: str, feedback: str = "", say=lambda m: None) -> dict:
+    """An outline with chapters, then the scenes of each chapter with the chapters around it in view."""
+    docs, pics = material(db, project)
+    b, total = json.dumps(project.brief.get("fields", {}), ensure_ascii=False), project.config["duration"]
+    count = max(3, min(18, round(total / 100)))
+    o = ask(f"""<brief>{b}</brief>
+<idea>{project.idea}</idea>
+{docs}
+{choices(project)}
+{facts_block(project)}
+Plan a long video of {total} seconds that people watch to the end: a strong opening, {count} chapters that each answer one question or tell one part, and a satisfying ending.
+{f'Change the last version like this: {feedback}' if feedback else ''}
+Return {{"concept": str, "hook": str, "narrative": "the full story in 5-10 sentences", "ending": str, "continuity": {{"characters": str, "locations": str, "period": str, "treatment": "one consistent look for every scene"}}, "music_mood": "{'|'.join(catalog.MOODS)}",
+"chapters": [exactly {count} of {{"title": "2 to 6 words", "seconds": int, "covers": "what is told here, in 2-3 sentences"}}], "caption": str, "hashtags": [up to 12]}}""", project, actor, pics, max_tokens=8000)
+    plan = [{"title": text(c.get("title"), 160), "duration": float(c["seconds"]) if isinstance(c.get("seconds"), (int, float)) and not isinstance(c.get("seconds"), bool) and c["seconds"] > 0 else total / count, "covers": text(c.get("covers"), 800)}
+            for c in o.get("chapters") or [] if isinstance(c, dict) and text(c.get("title"))] if isinstance(o.get("chapters"), list) else []
+    if len(plan) < 3:
+        raise AIError("The AI's chapter plan was incomplete. Try again.")
+    fit(plan, total)
+    outline, scenes, before = json.dumps([{"title": c["title"], "covers": c["covers"]} for c in plan], ensure_ascii=False), [], ""
+    for n, c in enumerate(plan, 1):
+        say(f"writing chapter {n} of {len(plan)}: {c['title']}")
+        want = max(2, round(c["duration"] / 9))
+        for attempt in (1, 2):
+            d = ask(f"""<brief>{b}</brief>
+{choices(project)}
+{facts_block(project)}
+Consistent look: {json.dumps(o.get('continuity') or {}, ensure_ascii=False)}
+All chapters: {outline}
+{f'The chapter before ended with: "{before}"' if before else ''}
+Write only chapter {n}, "{c['title']}": about {want} scenes, {c['duration']:.0f} seconds, about {round(c['duration'] * 2.2)} spoken words. {'Open with the hook.' if n == 1 else 'Continue naturally; do not greet or introduce the video again.'} {'End the whole video here.' if n == len(plan) else ''}
+Never more than 2.5 words per second in a scene. Return {{"scenes": [{SCENE_SHAPE}]}}""", project, actor, max_tokens=12000)
+            got = [_scene(s) for s in d.get("scenes") or [] if isinstance(s, dict)][:40] if isinstance(d.get("scenes"), list) else []
+            got = [s for s in got if s["image_prompt"] and s["narration"]]
+            if len(got) >= max(1, want // 3):
+                break
+            if attempt == 2:
+                raise AIError(f"The AI's chapter {n} was incomplete twice. Try again.")
+        fit(got, c["duration"])
+        for s in got:
+            s["chapter"] = c["title"]
+        scenes, before = scenes + got, got[-1]["narration"][:300]
+    cont = o.get("continuity") if isinstance(o.get("continuity"), dict) else {}
+    tags = ["#" + re.sub(r"[\s#]+", "", str(t)) for t in o.get("hashtags") or [] if str(t).strip("# ")] if isinstance(o.get("hashtags"), list) else []
+    return {"story": {**{k: text(o.get(k), 6000) for k in ("concept", "hook", "narrative", "ending", "caption")}, "continuity": {k: text(cont.get(k), 600) for k in ("characters", "locations", "period", "treatment")}, "hashtags": tags[:12], "engine": llm.engine_label()},
+            "music_mood": o.get("music_mood") if o.get("music_mood") in catalog.MOODS else "uplifting", "scenes": scenes}
+
+
+def story(db, project: StudioProject, actor: str, feedback: str = "", say=lambda m: None) -> dict:
+    if project.format == "reel" and project.config["duration"] > LONG:
+        return long_story(db, project, actor, feedback, say)
     docs, pics = material(db, project)
     b, c = json.dumps(project.brief.get("fields", {}), ensure_ascii=False), project.config
     if project.format == "reel":

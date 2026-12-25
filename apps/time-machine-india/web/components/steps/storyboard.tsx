@@ -27,6 +27,7 @@ function Scene({ s, i, n }: { s: any; i: number; n: number }) {
   const move = async (d: number) => { const ids = p.scenes.map((x: any) => x.id); [ids[i], ids[i + d]] = [ids[i + d], ids[i]]; set(await api(`/api/studio/projects/${p.id}/order`, { method: "PUT", json: { ids } })); };
   return (
     <Card title={`${i + 1}. ${s.title}`} actions={<>
+      {s.chapter && <span className="small" style={{ color: "var(--accent)" }}>{s.chapter}</span>}
       {!slides && <span className="small muted">{secs(s.start)} to {secs(s.end)}</span>}
       <ActionButton kind="sm ghost" disabled={i === 0} onClick={() => move(-1)}>Move up</ActionButton><ActionButton kind="sm ghost" disabled={i === n - 1} onClick={() => move(1)}>Move down</ActionButton>
       <ActionButton kind="sm ghost" onClick={async () => set(await post(`projects/${p.id}/scenes?after=${s.id}`, { title: slides ? "New slide" : "New scene" }))}>Add after</ActionButton>

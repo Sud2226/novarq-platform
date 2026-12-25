@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -174,16 +174,30 @@ class ScheduleIn(BaseModel):
 
 
 @router.post("/reels/{reel_id}/schedule")
-def schedule(reel_id: int, body: ScheduleIn, db: Session = Depends(get_db, scope="function")):
+def schedule(reel_id: int, body: ScheduleIn, request: Request, db: Session = Depends(get_db, scope="function")):
     r = db.get(Reel, reel_id) or _404()
+    account_id = _account(db, body.account_id, request)
     try:
         local = datetime.strptime(f"{body.date} {body.time}", "%Y-%m-%d %H:%M")
-        pj = scheduler.schedule_reel(db, r, body.account_id, local, body.timezone)
+        pj = scheduler.schedule_reel(db, r, account_id, local, body.timezone)
     except ValueError as e:
         raise HTTPException(400, str(e)) from e
     except ApprovalRequired as e:
         raise HTTPException(409, str(e)) from e
     return ser_pj(pj, r)
+
+
+def _account(db: Session, account_id: int | None, request: Request) -> int | None:
+    """Only accounts this person may use, also when the default is meant."""
+    from ..services.ig_integration import default_account
+    from ..social import access
+
+    if account_id is None:
+        d = default_account(db)
+        if d is None or d.id not in access.instagram_ids(db, request):
+            return None if d is None else min(access.instagram_ids(db, request), default=-1)
+        return d.id
+    return access.instagram(db, account_id, request).id
 
 
 class PublishNowIn(BaseModel):
@@ -192,7 +206,7 @@ class PublishNowIn(BaseModel):
 
 
 @router.post("/reels/{reel_id}/publish-now")
-def publish_now(reel_id: int, body: PublishNowIn, db: Session = Depends(get_db, scope="function")):
+def publish_now(reel_id: int, body: PublishNowIn, request: Request, db: Session = Depends(get_db, scope="function")):
     if not body.confirm:
         raise HTTPException(400, "Publishing is irreversible: resend with confirm=true after previewing the reel")
     r = db.get(Reel, reel_id) or _404()
@@ -201,7 +215,7 @@ def publish_now(reel_id: int, body: PublishNowIn, db: Session = Depends(get_db, 
 
     now_local = datetime.now(ZoneInfo(pol.timezone)).replace(tzinfo=None, second=0, microsecond=0)
     try:
-        pj = scheduler.schedule_reel(db, r, body.account_id, now_local, pol.timezone, allow_now=True)
+        pj = scheduler.schedule_reel(db, r, _account(db, body.account_id, request), now_local, pol.timezone, allow_now=True)
     except ValueError as e:
         raise HTTPException(400, str(e)) from e
     except ApprovalRequired as e:

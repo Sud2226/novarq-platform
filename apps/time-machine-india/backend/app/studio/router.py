@@ -126,7 +126,7 @@ def touch(p: StudioProject) -> None:
 @router.get("/options")
 def options(request: Request, db: Session = Depends(get_db, scope="function")):
     pref = db.get(CreativePreference, actor(request))
-    return {**catalog.public(), "max_seconds": get_settings().studio_max_seconds, "preferences": pref.data if pref else {}, "uploads_mb": files.LIMITS, "providers": engines(),
+    return {**catalog.public(), "max_seconds": get_settings().studio_max_seconds, "preferences": pref.data if pref else {}, "uploads_mb": files.LIMITS, "prices": {"image": usage.image_price()}, "providers": engines(),
             "brands": [{"id": b.id, "name": b.name, "is_default": b.is_default} for b in db.scalars(select(BrandProfile).order_by(BrandProfile.name)).all()],
             "samples": [{"key": f.stem, "title": d["title"], "description": d["description"], "format": d["format"]} for f in sorted(SAMPLES.glob("*.json")) for d in [json.loads(f.read_text())]]}
 
@@ -169,7 +169,7 @@ class ProjectIn(BaseModel):
 
 
 @router.get("/projects")
-def list_projects(format: Format | None = None, topic: str | None = None, q: str | None = None, state: Literal["all", "open", "finished"] = "all", page: int = Query(1, ge=1), page_size: int = Query(24, ge=1, le=100), db: Session = Depends(get_db, scope="function")):
+def list_projects(format: Format | None = None, topic: str | None = None, q: str | None = None, state: Literal["all", "open", "finished"] = "all", min_seconds: int | None = None, page: int = Query(1, ge=1), page_size: int = Query(24, ge=1, le=100), db: Session = Depends(get_db, scope="function")):
     P = StudioProject
     stmt = select(P)
     if format:
@@ -180,6 +180,8 @@ def list_projects(format: Format | None = None, topic: str | None = None, q: str
         stmt = stmt.where(or_(P.title.icontains(q, autoescape=True), P.idea.icontains(q, autoescape=True), P.topic.icontains(q, autoescape=True)))
     if state != "all":
         stmt = stmt.where(P.render_id.is_not(None) if state == "finished" else P.render_id.is_(None))
+    if min_seconds:
+        stmt = stmt.where(P.config["duration"].as_integer() >= min_seconds)
     out = page_of(db, stmt.order_by(P.updated_at.desc(), P.id.desc()), page, page_size, lambda p: ser_project(db, p))
     out["topics"] = [{"topic": t, "projects": n} for t, n in db.execute(select(P.topic, func.count(P.id)).where(P.topic != "").group_by(P.topic).order_by(func.count(P.id).desc()).limit(40)).all()]
     return out
@@ -399,6 +401,7 @@ def write_story(pid: int, body: FeedbackIn, request: Request, db: Session = Depe
 # ------------------------------------------------------------------ scenes
 class SceneIn(BaseModel):
     title: str | None = Field(None, max_length=160)
+    chapter: str | None = Field(None, max_length=160)
     duration: float | None = Field(None, ge=1, le=60)
     narration: str | None = Field(None, max_length=2000)
     visual: str | None = Field(None, max_length=2000)
@@ -445,8 +448,8 @@ def apply_scene(db: Session, p: StudioProject, s: StudioScene, body: SceneIn) ->
 def add_scene(pid: int, body: SceneIn, after: int | None = None, db: Session = Depends(get_db, scope="function")):
     """`after` is a scene id; without it the scene goes last."""
     p, rows = project(db, pid), service.scenes_of(db, pid)
-    if len(rows) >= 30:
-        raise HTTPException(409, "A project can have up to 30 scenes")
+    if len(rows) >= 250:
+        raise HTTPException(409, "A project can have up to 250 scenes")
     at = next((i + 1 for i, s in enumerate(rows) if s.id == after), len(rows))
     s = StudioScene(project_id=pid, position=at, title="New scene", warnings=[])
     for x in rows[at:]:
