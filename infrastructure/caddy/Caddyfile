@@ -234,4 +234,6 @@
 	}
 }
 
+# Sites of other apps on this server (and www.<domain>) go in sites/<name>.caddy, one file each. That folder
+# is kept out of Git, so `git pull` never conflicts with them. Don't add sites to this file on the server.
 import sites/*.caddy

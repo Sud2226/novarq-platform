@@ -97,9 +97,27 @@ if [ "$APP" = platform ]; then
   "${COMPOSE[@]}" run --rm --no-deps identity alembic upgrade head
 fi
 
+# Other apps on this server (PavitraRishta, LOS) join Caddy to their own Docker networks with
+# `docker network connect`. A recreated Caddy container loses those, so note them now and join them again after.
+CADDY_NETS=""
+if [ "$APP" = platform ]; then
+  cid="$("${COMPOSE[@]}" ps -q caddy 2>/dev/null || true)"
+  if [ -n "$cid" ]; then
+    CADDY_NETS="$(docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$cid")"
+  fi
+fi
+
 say "Starting ${SERVICES[*]}"
 "${COMPOSE[@]}" up -d --no-deps "${SERVICES[@]}"
 if [ "$APP" = platform ]; then
+  cid="$("${COMPOSE[@]}" ps -q caddy)"
+  for net in $CADDY_NETS; do
+    if docker network inspect "$net" >/dev/null 2>&1 \
+       && ! docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$cid" | grep -qw -- "$net"; then
+      if docker network connect "$net" "$cid"; then echo "Caddy rejoined the $net network."
+      else echo "WARNING: Caddy couldn't rejoin the $net network; sites served from it may show 502." >&2; fi
+    fi
+  done
   install -m 755 "$DEPLOY/backup.sh" /usr/local/bin/novarq-backup
   sed -i "s|^ROOT=.*|ROOT=\"$ROOT\"|" /usr/local/bin/novarq-backup
   # Pick up Caddyfile changes from the pull without dropping connections.
