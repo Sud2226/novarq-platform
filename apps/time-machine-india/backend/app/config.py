@@ -79,6 +79,23 @@ class Settings(BaseSettings):
     openai_tts_model: str = "gpt-4o-mini-tts"
     openai_tts_voice: str = "coral"
 
+    elevenlabs_model_id_marathi: str = "eleven_v3"  # Multilingual v2 does not speak Marathi
+
+    # --- AI Trend Intelligence --------------------------------------------
+    trends_enabled: bool = True
+    trends_google_geos: str = "IN,IN-MH"
+    trends_wikipedia_top: int = 60
+    trends_news_checks_per_run: int = 8
+    trends_ai_calls_per_day: int = 40
+    youtube_api_key: str = ""
+    trends_youtube_daily_units: int = 3000  # of Google's default 10,000
+    trends_youtube_queries: str = "90s kids India nostalgia|old Indian ads|purani yaadein doordarshan|जुन्या आठवणी मराठी"
+    x_bearer_token: str = ""
+    reddit_client_id: str = ""
+    reddit_client_secret: str = ""
+    reddit_commercial_approved: bool = False
+    trends_subreddits: str = "india,mumbai,bollywood,IndianHistory"
+
     # --- Instagram (Instagram API with Unified Login) ----------------------
     instagram_app_id: str = ""
     instagram_app_secret: str = ""
@@ -91,7 +108,7 @@ class Settings(BaseSettings):
     instagram_daily_post_cap: int = 50
     instagram_container_poll_seconds: int = 10
     instagram_container_timeout_seconds: int = 900
-    instagram_media_metrics: str = "views,reach,likes,comments,shares,saved,total_interactions"
+    instagram_media_metrics: str = "views,reach,likes,comments,shares,saved,total_interactions,ig_reels_avg_watch_time,ig_reels_video_view_total_time"
     publish_max_attempts: int = 3
 
     @property

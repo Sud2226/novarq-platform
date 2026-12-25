@@ -12,20 +12,19 @@ jobs:
     services:
       postgres:
         image: postgres:16-alpine
-        env: { POSTGRES_USER: timemachine, POSTGRES_PASSWORD: timemachine, POSTGRES_DB: timemachine_test }
+        env: { POSTGRES_USER: tm, POSTGRES_PASSWORD: tm, POSTGRES_DB: tm_test }
         ports: ["5432:5432"]
-        options: --health-cmd "pg_isready -U timemachine" --health-interval 5s --health-retries 10
+        options: --health-cmd "pg_isready -U tm" --health-interval 5s --health-retries 10
     defaults: { run: { working-directory: apps/time-machine-india/backend } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.13", cache: pip, cache-dependency-path: apps/time-machine-india/backend/requirements.txt }
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg libcairo2 fontconfig
-      - run: pip install -r requirements.txt
-      - name: Tests (SQLite)
-        run: pytest -q
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg libcairo2 && pip install -r requirements.txt
       - name: Tests (PostgreSQL)
-        run: TEST_DATABASE_URL=postgresql+psycopg://timemachine:timemachine@localhost:5432/timemachine_test pytest -q -m "not slow"
+        run: TEST_DATABASE_URL=postgresql+psycopg://tm:tm@localhost:5432/tm_test pytest -q -m "not slow"
+      - name: Tests (SQLite, with real renders)
+        run: pytest -q
 
   web:
     runs-on: ubuntu-latest
@@ -34,4 +33,4 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm, cache-dependency-path: apps/time-machine-india/web/package-lock.json }
-      - run: npm ci && npm run build
+      - run: npm ci && npm run typecheck && npm run build

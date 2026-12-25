@@ -54,6 +54,7 @@ def create_all():
     if _schema_ready:
         return
     from . import migrations, models  # noqa: F401  (register tables)
+    from .trends import models as _trend_models  # noqa: F401
     Base.metadata.create_all(engine())
     migrations.run(engine())
     _schema_ready = True

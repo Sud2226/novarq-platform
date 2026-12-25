@@ -29,7 +29,7 @@ def episode(e: Episode) -> dict:
     latest = e.reels[-1] if e.reels else None
     return {"id": e.id, "series_id": e.series_id, "number": e.number, "title": e.title, "brief": e.brief,
             "focus_year": e.focus_year, "year_from": e.year_from, "year_to": e.year_to, "categories": e.categories,
-            "fact_ids": e.fact_ids, "reel_count": len(e.reels),
+            "fact_ids": e.fact_ids, "language": e.language, "reel_count": len(e.reels),
             "latest_reel": {"id": latest.id, "status": latest.status} if latest else None}
 
 
@@ -39,7 +39,8 @@ def reel(r: Reel, full: bool = False) -> dict:
            "video_url": studio_url(r.video_key), "cover_url": studio_url(r.cover_key), "error": r.error,
            "series": {"id": ep.series.id, "code": ep.series.code, "title": ep.series.title, "color": ep.series.color},
            "episode": {"id": ep.id, "number": ep.number, "title": ep.title},
-           "created_at": iso(r.created_at), "updated_at": iso(r.updated_at), "stages": r.stages}
+           "created_at": iso(r.created_at), "updated_at": iso(r.updated_at), "stages": r.stages,
+           "language": ep.language, "trend_topic_id": r.trend_topic_id, "predicted_score": r.predicted_score}
     if full:
         board = dict(r.storyboard or {})
         for sc in board.get("scenes", []):

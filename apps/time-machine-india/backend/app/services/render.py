@@ -24,7 +24,13 @@ CREAM = (255, 244, 224)
 
 
 # ------------------------------------------------------------------ fonts & type
-def font(kind: str, size: int) -> ImageFont.FreeTypeFont:
+DEVANAGARI = re.compile(r"[\u0900-\u097F]")
+
+
+def font(kind: str, size: int, text: str = "") -> ImageFont.FreeTypeFont:
+    """`text` picks a font that has its letters: Hindi and Marathi need Devanagari."""
+    if DEVANAGARI.search(text):
+        return ImageFont.truetype(str(FONT_DIR / f"Mukta-{'SemiBold' if kind == 'semibold' else 'ExtraBold'}.ttf"), size)
     if kind == "display":
         return ImageFont.truetype(str(FONT_DIR / "Anton-Regular.ttf"), size)
     if kind == "mono":
@@ -68,9 +74,9 @@ def shadowed(layer: Image.Image, radius: int = 14, opacity: int = 150, offset=(0
 
 def headline_layer(text: str, kicker: str = "", max_w: int = 940) -> np.ndarray:
     text = text.upper().strip()
-    size, lines, f = 150, [text], font("display", 150)
+    size, lines, f = 150, [text], font("display", 150, text)
     while size >= 104:  # prefer a single line so the headline never crowds the artwork
-        f = font("display", size)
+        f = font("display", size, text)
         if f.getlength(text) <= max_w:
             lines = [text]
             break
@@ -78,7 +84,7 @@ def headline_layer(text: str, kicker: str = "", max_w: int = 940) -> np.ndarray:
     else:
         size = 128
         while size > 70:
-            f = font("display", size)
+            f = font("display", size, text)
             lines = wrap(text, f, max_w)
             if len(lines) <= 2 and all(f.getlength(l) <= max_w for l in lines):
                 break
@@ -89,7 +95,7 @@ def headline_layer(text: str, kicker: str = "", max_w: int = 940) -> np.ndarray:
     d = ImageDraw.Draw(img)
     y = 20
     if kicker:
-        kf = font("heavy", 38)
+        kf = font("heavy", 38, kicker)
         kw = int(kf.getlength(kicker)) + 56
         d.rounded_rectangle([(OUT_W - kw) // 2, y, (OUT_W + kw) // 2, y + 62], 31, fill=AMBER + (255,))
         d.text((OUT_W // 2, y + 31), kicker, font=kf, fill=(30, 20, 40, 255), anchor="mm")
@@ -104,7 +110,7 @@ NUM = re.compile(r"^[\d,.:]+[A-Za-z%]*$|^\d{4}[.,]?$")
 
 
 def subtitle_layer(text: str, max_w: int = 860) -> np.ndarray:
-    f = font("heavy", 48)
+    f = font("heavy", 48, text)
     lines = wrap(text, f, max_w)
     lh, pad_x, pad_y = 64, 32, 20
     w = int(max(f.getlength(l) for l in lines)) + 2 * pad_x
@@ -151,13 +157,13 @@ def endcard_layers(next_label: str, tagline: str) -> list[np.ndarray]:
     d.text((OUT_W // 2, 280), "I  N  D  I  A", font=font("heavy", 52), fill=AMBER + (255,), anchor="mm")
     b = Image.new("RGBA", (OUT_W, 130), (0, 0, 0, 0))
     d = ImageDraw.Draw(b)
-    kf = font("heavy", 44)
+    kf = font("heavy", 44, next_label)
     kw = int(kf.getlength(next_label)) + 80
     d.rounded_rectangle([(OUT_W - kw) // 2, 20, (OUT_W + kw) // 2, 110], 45, fill=AMBER + (255,))
     d.text((OUT_W // 2, 65), next_label, font=kf, fill=(30, 20, 40, 255), anchor="mm")
     c = Image.new("RGBA", (OUT_W, 160), (0, 0, 0, 0))
     d = ImageDraw.Draw(c)
-    tf = font("semibold", 36)
+    tf = font("semibold", 36, tagline)
     for i, line in enumerate(wrap(tagline, tf, 980)[:2]):
         d.text((OUT_W // 2, 50 + i * 56), line, font=tf, fill=(255, 255, 255, 230), anchor="mm")
     return [to_bgra(shadowed(x, 14, 160)) for x in (a, b, c)]

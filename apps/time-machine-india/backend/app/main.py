@@ -19,6 +19,7 @@ from .models import Series
 from .routers import analytics, integrations, publishing, reels, research, series, system
 from .security import require_api_token, rotate_secrets
 from .storage import media_root
+from .trends.router import router as trends_router
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 logsafe.install()
@@ -60,7 +61,7 @@ app.add_middleware(CORSMiddleware, allow_origins=[settings.web_origin], allow_cr
 
 guard = [Depends(require_api_token)]
 for r in (system.router, research.router, series.router, reels.router, publishing.router, analytics.router,
-          integrations.router):
+          integrations.router, trends_router):
     app.include_router(r, dependencies=guard)
 app.include_router(publishing.oauth_router)
 app.mount("/media", StaticFiles(directory=str(media_root())), name="media")

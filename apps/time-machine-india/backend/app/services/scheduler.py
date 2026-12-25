@@ -104,7 +104,7 @@ def recover_jobs(now: datetime | None = None) -> dict:
         for job in s.scalars(select(Job).where(Job.status == "queued")).all():
             if now - _utc(job.created_at) > timedelta(minutes=10):
                 redispatch.append(job.id)
-        for job in s.scalars(select(Job).where(Job.status == "running", Job.kind == "generate_reel")).all():
+        for job in s.scalars(select(Job).where(Job.status == "running", (Job.kind == "generate_reel") | Job.kind.like("trends_%"))).all():
             if now - _utc(job.created_at) > timedelta(minutes=45):
                 job.status, job.error = "failed", "Worker stopped before finishing (recovered by scheduler)."
                 job.finished_at = now
@@ -214,6 +214,12 @@ def tick(now: datetime | None = None) -> dict:
     if published and (last is None or now - _utc(last) > timedelta(hours=6)):
         enqueue("refresh_insights")
         out["insights"] = "queued"
+    try:  # trend research must never hold up publishing
+        from ..trends.schedules import run_due
+
+        out["trends"] = run_due(now)
+    except Exception as e:  # noqa: BLE001
+        out["trends_error"] = str(e)
     return out
 
 
