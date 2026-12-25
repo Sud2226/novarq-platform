@@ -81,6 +81,12 @@ class Settings(BaseSettings):
 
     elevenlabs_model_id_marathi: str = "eleven_v3"  # Multilingual v2 does not speak Marathi
 
+    elevenlabs_stt_model: str = "scribe_v2"
+
+    # --- Universal studio --------------------------------------------------
+    studio_monthly_budget_usd: float = 0  # 0 = no limit; otherwise paid calls stop at this estimated total
+    studio_max_seconds: int = 180
+
     # --- AI Trend Intelligence --------------------------------------------
     trends_enabled: bool = True
     trends_google_geos: str = "IN,IN-MH"

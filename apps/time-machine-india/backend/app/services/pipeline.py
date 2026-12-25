@@ -294,7 +294,10 @@ def stage_render(reel_id: int, job_id: int | None) -> dict:
         key = f"reels/{reel_id}/reel_v{version}.mp4"
         out = storage.local_path(key)
         nostalgia_first = next((a for (a, _), sc in zip(spans, board["scenes"]) if sc["beat"] == "nostalgia"), 1.0)
-        res = rnd.render(clips, wav, str(out), board.get("brand_label", ""), cover_at=nostalgia_first + 1.0)
+        from ..studio.render import one_at_a_time
+
+        with one_at_a_time():
+            res = rnd.render(clips, wav, str(out), board.get("brand_label", ""), cover_at=nostalgia_first + 1.0)
     cover_key = f"reels/{reel_id}/cover_v{version}.jpg"
     Path(res.cover_path).rename(storage.local_path(cover_key))
     storage.put(key)

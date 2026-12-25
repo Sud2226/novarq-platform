@@ -124,6 +124,8 @@ def run(reel_id: int, body: RunIn, db: Session = Depends(get_db)):
         raise HTTPException(409, "Already generating")
     if r.status == ReelStatus.published.value:
         raise HTTPException(409, "Already published; generate a new reel for the episode instead")
+    if (r.render_meta or {}).get("studio_project"):
+        raise HTTPException(409, "This video was made in the studio. Change it in its project, then send it for approval again.")
     if body.from_stage != "script" and not r.script:
         raise HTTPException(400, "No script yet; run from 'script'")
     _revoke_if_approved(db, r, f"Re-run from stage '{body.from_stage}' (new render)")

@@ -155,9 +155,9 @@ services:
     mem_limit: 512m
     cpus: 0.5
 
-  tm-worker:  # video renders: CPU-heavy, one at a time
+  tm-worker:  # video renders (one at a time, by lock) and AI calls beside them
     <<: *tm-backend
-    command: ["celery", "-A", "app.worker.celery_app", "worker", "-l", "info", "-Q", "render", "--concurrency", "1", "-n", "render@%h"]
+    command: ["celery", "-A", "app.worker.celery_app", "worker", "-l", "info", "-Q", "render", "--concurrency", "2", "-n", "render@%h"]
     mem_limit: 2g
     cpus: 1.5
 
