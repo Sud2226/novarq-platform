@@ -187,3 +187,32 @@ def test_full_reel_shows_the_clip(grok):
         cap.set(cv2.CAP_PROP_POS_MSEC, 1000 * (scene["start"] + scene["end"]) / 2)
         blue, green, red = cap.read()[1][1000, 540]
         assert green > 120 and green > 2 * red  # the green test clip, not the orange still
+
+
+def test_grok_script_request_is_quick_and_failure_is_reported_once(monkeypatch):
+    s = get_settings()
+    monkeypatch.setattr(s, "llm_provider", "xai")
+    monkeypatch.setattr(s, "xai_api_key", "xai-test-key-123")
+    seen = {}
+
+    def create(**kw):
+        seen.update(kw)
+        return SimpleNamespace(append=lambda m: None, sample=lambda: SimpleNamespace(content='{"status": "OK"}'))
+
+    def client(timeout=180):
+        seen["timeout"] = timeout
+        return SimpleNamespace(chat=SimpleNamespace(create=create))
+
+    monkeypatch.setattr(xai, "client", client)
+    assert llm.complete_json("s", "u") == {"status": "OK"}
+    assert seen["reasoning_effort"] == "low" and seen["timeout"] == 600 and seen["response_format"] == "json_object"
+
+    def slow(**kw):
+        raise Rpc(grpc.StatusCode.DEADLINE_EXCEEDED)
+
+    monkeypatch.setattr(xai, "client", lambda timeout=180: SimpleNamespace(chat=SimpleNamespace(create=slow)))
+    with session_scope() as db:
+        ep = db.scalar(select(Episode).join(Series).where(Series.code == "S02", Episode.number == 1))
+        script, _, warnings = pipeline.write_script(db, ep, None)
+    assert script["engine"] == "offline-template"
+    assert warnings == ["LLM call failed: xAI took too long to answer; used the offline writer instead."]
