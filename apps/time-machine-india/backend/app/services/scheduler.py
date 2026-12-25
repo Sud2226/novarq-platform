@@ -104,7 +104,7 @@ def recover_jobs(now: datetime | None = None) -> dict:
         for job in s.scalars(select(Job).where(Job.status == "queued")).all():
             if now - _utc(job.created_at) > timedelta(minutes=10):
                 redispatch.append(job.id)
-        for job in s.scalars(select(Job).where(Job.status == "running", (Job.kind == "generate_reel") | Job.kind.like("trends_%"))).all():
+        for job in s.scalars(select(Job).where(Job.status == "running", (Job.kind == "generate_reel") | Job.kind.like("trends_%") | Job.kind.like("studio_%"))).all():
             if now - _utc(job.created_at) > timedelta(minutes=45):
                 job.status, job.error = "failed", "Worker stopped before finishing (recovered by scheduler)."
                 job.finished_at = now

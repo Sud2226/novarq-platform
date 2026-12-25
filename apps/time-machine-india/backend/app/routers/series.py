@@ -14,7 +14,7 @@ router = APIRouter(prefix="/api", tags=["series"])
 
 
 @router.get("/series")
-def list_series(db: Session = Depends(get_db)):
+def list_series(db: Session = Depends(get_db, scope="function")):
     return [ser_series(s, with_episodes=True) for s in db.scalars(select(Series).order_by(Series.code)).all()]
 
 
@@ -26,7 +26,7 @@ class SeriesIn(BaseModel):
 
 
 @router.post("/series")
-def create_series(body: SeriesIn, db: Session = Depends(get_db)):
+def create_series(body: SeriesIn, db: Session = Depends(get_db, scope="function")):
     n = (db.scalar(select(func.count(Series.id))) or 0) + 1
     s = Series(code=f"S{n:02d}", **body.model_dump())
     db.add(s)
@@ -45,7 +45,7 @@ class EpisodeIn(BaseModel):
 
 
 @router.post("/series/{series_id}/episodes")
-def create_episode(series_id: int, body: EpisodeIn, db: Session = Depends(get_db)):
+def create_episode(series_id: int, body: EpisodeIn, db: Session = Depends(get_db, scope="function")):
     s = db.get(Series, series_id) or _404()
     num = (db.scalar(select(func.max(Episode.number)).where(Episode.series_id == s.id)) or 0) + 1
     e = Episode(series_id=s.id, number=num, **body.model_dump())
@@ -65,7 +65,7 @@ class EpisodePatch(BaseModel):
 
 
 @router.patch("/episodes/{episode_id}")
-def patch_episode(episode_id: int, body: EpisodePatch, db: Session = Depends(get_db)):
+def patch_episode(episode_id: int, body: EpisodePatch, db: Session = Depends(get_db, scope="function")):
     e = db.get(Episode, episode_id) or _404()
     for k, v in body.model_dump(exclude_unset=True).items():
         setattr(e, k, v)
@@ -73,7 +73,7 @@ def patch_episode(episode_id: int, body: EpisodePatch, db: Session = Depends(get
 
 
 @router.post("/episodes/{episode_id}/generate")
-def generate(episode_id: int, db: Session = Depends(get_db)):
+def generate(episode_id: int, db: Session = Depends(get_db, scope="function")):
     e = db.get(Episode, episode_id) or _404()
     busy = db.scalar(select(Reel).where(Reel.episode_id == e.id, Reel.status == ReelStatus.generating.value))
     if busy:

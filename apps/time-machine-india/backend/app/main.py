@@ -19,6 +19,7 @@ from .models import Series
 from .routers import analytics, integrations, publishing, reels, research, series, system
 from .security import require_api_token, rotate_secrets
 from .storage import media_root
+from .studio.router import public as studio_files, router as studio_router
 from .trends.router import router as trends_router
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -61,10 +62,24 @@ app.add_middleware(CORSMiddleware, allow_origins=[settings.web_origin], allow_cr
 
 guard = [Depends(require_api_token)]
 for r in (system.router, research.router, series.router, reels.router, publishing.router, analytics.router,
-          integrations.router, trends_router):
+          integrations.router, trends_router, studio_router):
     app.include_router(r, dependencies=guard)
 app.include_router(publishing.oauth_router)
-app.mount("/media", StaticFiles(directory=str(media_root())), name="media")
+app.include_router(studio_files)  # signed, expiring links
+
+
+class PublicMedia(StaticFiles):
+    """Published media only: Instagram must be able to download it. Studio files need a signed link."""
+
+    async def get_response(self, path: str, scope):
+        if path.replace("\\", "/").lstrip("./").split("/", 1)[0] == "private":
+            from starlette.exceptions import HTTPException
+
+            raise HTTPException(404)
+        return await super().get_response(path, scope)
+
+
+app.mount("/media", PublicMedia(directory=str(media_root())), name="media")
 
 
 @app.get("/api/health")

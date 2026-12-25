@@ -42,7 +42,7 @@ export default function Research() {
 
   return (
     <>
-      <PageHead title="RESEARCH & TIMELINE" sub="Only verified facts (with sources) can appear in scripts. Candidates are leads, not facts."
+      <PageHead title="Research & timeline" sub="Only verified facts (with sources) can appear in scripts. Candidates are leads, not facts."
         actions={<button className="btn" onClick={() => setShowAdd(!showAdd)}>{showAdd ? "Close" : "+ Add fact"}</button>} />
       <ErrorBox error={facts.error || tl.error} />
       <Card title="Timeline explorer · 2000–2017">

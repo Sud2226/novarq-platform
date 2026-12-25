@@ -14,7 +14,7 @@ export default function Settings() {
   const p = prov.data;
   return (
     <>
-      <PageHead title="SETTINGS & ASSETS" sub={`API: ${API || "same origin (/api)"}`} />
+      <PageHead title="Settings & assets" sub={`API: ${API || "same origin (/api)"}`} />
       <Card title="Studio access">
         <div className="row gap">
           <input type="password" placeholder="STUDIO_API_TOKEN" value={token} onChange={(e) => setToken(e.target.value)} style={{ maxWidth: 360 }} />
@@ -28,6 +28,11 @@ export default function Settings() {
             <span className="avatar" style={{ width: 38, height: 38, fontSize: 16 }}>IG</span>
             <span className="grow"><b>Instagram</b><div className="small muted">Meta app credentials, redirect URI, connected accounts, permissions and connection test</div></span>
             <Badge value={p.instagram.label ?? (p.instagram.configured ? "configured" : "not configured")} tone={p.instagram.status === "connected" ? "good" : ["validation_failed", "token_expired", "reauthorization_required", "integration_error"].includes(p.instagram.status) ? "bad" : p.instagram.configured ? "info" : "warn"} />
+            <span className="muted">›</span>
+          </Link>
+          <Link href="/settings/ai" className="integ-link" style={{ marginBottom: 14 }}>
+            <span className="avatar" style={{ width: 38, height: 38, fontSize: 16 }}>AI</span>
+            <span className="grow"><b>AI providers and spending</b><div className="small muted">Test writing, pictures, clips and voice, and see this month's cost</div></span>
             <span className="muted">›</span>
           </Link>
           <p className="small muted" style={{ marginTop: 0 }}>The services below are read from the server environment:</p>

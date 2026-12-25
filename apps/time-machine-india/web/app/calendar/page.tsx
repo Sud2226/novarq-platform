@@ -24,7 +24,7 @@ export default function CalendarPage() {
   const reloadAll = () => { cal.reload(); slots.reload(); policy.reload(); };
   return (
     <>
-      <PageHead title="PUBLISHING CALENDAR" sub={`All times ${cal.data?.timezone ?? "Asia/Kolkata"}. Solid = scheduled/published posts, dashed = weekly slots.`}
+      <PageHead title="Publishing calendar" sub={`All times ${cal.data?.timezone ?? "Asia/Kolkata"}. Solid = scheduled/published posts, dashed = weekly slots.`}
         actions={<><button className="btn" onClick={() => shift(-1)}>←</button><b className="mono">{month}</b><button className="btn" onClick={() => shift(1)}>→</button></>} />
       <ErrorBox error={cal.error} />
       <Card>

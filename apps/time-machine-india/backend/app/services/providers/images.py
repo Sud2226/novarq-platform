@@ -104,3 +104,61 @@ def scene_image(scene: dict, seed: int) -> tuple[np.ndarray, str, dict]:
     img = procedural.render_scene(scene.get("motif", "memory_card"), scene.get("motif_params") or {},
                                   scene.get("palette", "dusk"), seed)
     return img, "procedural", info
+
+
+# ------------------------------------------------------------------ any subject, any shape (universal studio)
+ASPECTS = {"9:16": (1080, 1920), "16:9": (1920, 1080), "1:1": (1080, 1080), "4:5": (1080, 1350), "3:4": (1080, 1440), "4:3": (1440, 1080)}
+NO_TEXT = "No text, letters, captions, watermarks or logos in the picture."
+
+
+def crop_to(img: np.ndarray, aspect: str) -> np.ndarray:
+    w, h = ASPECTS[aspect]
+    ih, iw = img.shape[:2]
+    cw, ch = min(iw, round(ih * w / h)), min(ih, round(iw * h / w))
+    x, y = (iw - cw) // 2, (ih - ch) // 2
+    return img[y:y + ch, x:x + cw]
+
+
+def available() -> bool:
+    return get_settings().resolved_images() in ("openai", "xai")
+
+
+def create(prompt: str, aspect: str = "9:16", resolution: str = "1k", references: list[bytes] | None = None,
+           client: httpx.Client | None = None) -> tuple[np.ndarray, float | None]:
+    """One new picture, or an edit of the reference pictures. Never falls back to stand-in art."""
+    s, engine = get_settings(), get_settings().resolved_images()
+    if not available():
+        raise ImageError("Connect an image provider (xAI or OpenAI) to generate pictures. You can also upload one or use an archive photo.")
+    if engine == "xai":
+        if not s.xai_api_key:
+            raise ImageError("Grok images are selected but XAI_API_KEY is not configured")
+        extra = {"image_urls": ["data:image/jpeg;base64," + base64.b64encode(r).decode() for r in references[:5]]} if references else {}
+        try:
+            r = xai.client(timeout=300).image.sample(prompt=prompt, model=s.xai_image_model, image_format="base64",
+                                                     aspect_ratio="3:4" if aspect == "4:5" else aspect, resolution=resolution, **extra)
+            data = r.base64
+        except Exception as exc:
+            raise (ImageError if xai.is_account_error(exc) else ImageRefused)(xai.reason(exc)) from exc
+        raw, usd = base64.b64decode(data.split(",", 1)[-1]), xai.cost(r)
+    else:
+        w, h = ASPECTS[aspect]
+        size = "1024x1024" if w == h else "1536x1024" if w > h else "1024x1536"
+        own = client is None
+        client = client or httpx.Client(timeout=300)
+        try:
+            head, body = {"Authorization": f"Bearer {s.openai_api_key}"}, {"model": s.openai_image_model, "prompt": prompt, "size": size, "quality": s.openai_image_quality}
+            if references:
+                res = client.post("https://api.openai.com/v1/images/edits", headers=head, data=body, files=[("image[]", (f"{i}.jpg", b, "image/jpeg")) for i, b in enumerate(references[:5])])
+            else:
+                res = client.post("https://api.openai.com/v1/images/generations", headers=head, json={**body, "n": 1})
+        finally:
+            if own:
+                client.close()
+        if res.status_code >= 400:
+            why = {401: "OpenAI rejected the API key", 429: "OpenAI credit or rate limit reached"}.get(res.status_code, f"OpenAI refused the request (HTTP {res.status_code})")
+            raise (ImageError if res.status_code in (401, 403, 429) else ImageRefused)(why)
+        raw, usd = base64.b64decode(res.json()["data"][0]["b64_json"]), None
+    img = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR)
+    if img is None:
+        raise ImageRefused("The provider returned an unreadable picture")
+    return crop_to(img, aspect), usd

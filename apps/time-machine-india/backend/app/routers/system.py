@@ -18,7 +18,7 @@ CONFIRM_TEXT = "I approve automatic publishing"
 
 
 @router.get("/system/providers")
-def providers(db: Session = Depends(get_db)):
+def providers(db: Session = Depends(get_db, scope="function")):
     from ..services.ig_integration import overall_status
     from ..services.ig_config import resolve
 
@@ -50,12 +50,12 @@ def _policy_out(p) -> dict:
 
 
 @router.get("/system/policy")
-def read_policy(db: Session = Depends(get_db)):
+def read_policy(db: Session = Depends(get_db, scope="function")):
     return _policy_out(get_policy(db))
 
 
 @router.put("/system/policy")
-def update_policy(body: PolicyIn, db: Session = Depends(get_db)):
+def update_policy(body: PolicyIn, db: Session = Depends(get_db, scope="function")):
     p = get_policy(db)
     if body.mode is not None:
         if body.mode not in ("approve_each", "auto_approve"):
@@ -86,7 +86,7 @@ def update_policy(body: PolicyIn, db: Session = Depends(get_db)):
 
 
 @router.get("/dashboard")
-def dashboard(db: Session = Depends(get_db)):
+def dashboard(db: Session = Depends(get_db, scope="function")):
     def count_reels(*statuses):
         return db.scalar(select(func.count(Reel.id)).where(Reel.status.in_(statuses)))
     total = db.scalar(select(func.count(Reel.id))) or 0
@@ -110,7 +110,7 @@ def dashboard(db: Session = Depends(get_db)):
 
 
 @router.get("/jobs")
-def jobs(reel_id: int | None = None, limit: int = 30, db: Session = Depends(get_db)):
+def jobs(reel_id: int | None = None, limit: int = 30, db: Session = Depends(get_db, scope="function")):
     q = select(Job).order_by(Job.id.desc()).limit(limit)
     if reel_id:
         q = q.where(Job.reel_id == reel_id)

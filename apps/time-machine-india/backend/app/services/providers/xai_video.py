@@ -41,18 +41,19 @@ def engine_label() -> str:
     return f"xai:{s.xai_video_model}" if enabled() else "disabled"
 
 
-def _data_uri(image_path: str | Path) -> str:
+def _data_uri(image_path: str | Path, size: tuple[int, int] = (1080, 1920)) -> str:
     img = cv2.imread(str(image_path), cv2.IMREAD_COLOR)
     if img is None:
         raise VideoGenerationError("The scene picture could not be read")
-    small = cv2.resize(img, (1080, 1920), interpolation=cv2.INTER_AREA)
+    small = cv2.resize(img, size, interpolation=cv2.INTER_AREA)
     ok, jpg = cv2.imencode(".jpg", small, [cv2.IMWRITE_JPEG_QUALITY, 90])
     if not ok:
         raise VideoGenerationError("The scene picture could not be encoded")
     return "data:image/jpeg;base64," + base64.b64encode(jpg.tobytes()).decode()
 
 
-def animate(prompt: str, image_path: str | Path, output_path: str | Path, duration_seconds: int) -> ClipResult:
+def animate(prompt: str, image_path: str | Path, output_path: str | Path, duration_seconds: int,
+            aspect: str | None = None, size: tuple[int, int] = (1080, 1920)) -> ClipResult:
     """Generate a clip that starts on `image_path` and save it to `output_path`."""
     s = get_settings()
     if not enabled():
@@ -61,14 +62,14 @@ def animate(prompt: str, image_path: str | Path, output_path: str | Path, durati
         raise VideoGenerationError("XAI_API_KEY is not configured")
     if not 1 <= duration_seconds <= s.xai_video_max_duration_seconds:
         raise VideoGenerationError(f"duration_seconds must be between 1 and {s.xai_video_max_duration_seconds}")
-    image = _data_uri(image_path)
+    image = _data_uri(image_path, size)
     try:
         result = xai.client(timeout=360).video.generate(
             prompt=f"{prompt.strip()}\n\n{MOTION}",
             model=s.xai_video_model,
             image_url=image,
             duration=duration_seconds,
-            aspect_ratio=s.xai_video_aspect_ratio,
+            aspect_ratio=aspect or s.xai_video_aspect_ratio,
             resolution=s.xai_video_resolution,
         )
         url = result.url

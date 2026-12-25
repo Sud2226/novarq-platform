@@ -18,7 +18,7 @@ export default function InstagramPage() {
   const d = accts.data;
   return (
     <>
-      <PageHead title="INSTAGRAM" sub="Official Instagram API with Unified Login. The studio stores an encrypted access token, never your password." />
+      <PageHead title="Instagram" sub="Official Instagram API with Unified Login. The studio stores an encrypted access token, never your password." />
       <ErrorBox error={accts.error || jobs.error} />
       {flash && <div className={`alert ${flash.tone}`}>{flash.msg}</div>}
       <Card title="Accounts" actions={<Link className="btn" href="/settings/integrations/instagram">Manage integration</Link>}>

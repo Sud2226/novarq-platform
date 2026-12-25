@@ -25,10 +25,16 @@ CREAM = (255, 244, 224)
 
 # ------------------------------------------------------------------ fonts & type
 DEVANAGARI = re.compile(r"[\u0900-\u097F]")
+SCRIPTS = [(re.compile(r"[\u0B80-\u0BFF]"), "Tamil"), (re.compile(r"[\u0C00-\u0C7F]"), "Telugu"), (re.compile(r"[\u0980-\u09FF]"), "Bengali"), (re.compile(r"[\u0A80-\u0AFF]"), "Gujarati")]
 
 
 def font(kind: str, size: int, text: str = "") -> ImageFont.FreeTypeFont:
     """`text` picks a font that has its letters: Hindi and Marathi need Devanagari."""
+    for script, name in SCRIPTS:
+        if script.search(text):
+            f = ImageFont.truetype(str(FONT_DIR / f"NotoSans{name}.ttf"), size)
+            f.set_variation_by_axes([600 if kind == "semibold" else 800, 100] if f.get_variation_axes()[0]["name"] in (b"Weight", "Weight") else [100, 600 if kind == "semibold" else 800])
+            return f
     if DEVANAGARI.search(text):
         return ImageFont.truetype(str(FONT_DIR / f"Mukta-{'SemiBold' if kind == 'semibold' else 'ExtraBold'}.ttf"), size)
     if kind == "display":

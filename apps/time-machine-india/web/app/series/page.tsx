@@ -12,7 +12,7 @@ export default function SeriesPage() {
   const [newSeries, setNewSeries] = useState(false);
   return (
     <>
-      <PageHead title="SERIES & EPISODES" sub="Each episode is generated from verified facts that match its years and categories (or facts you pin to it)."
+      <PageHead title="Series & episodes" sub="Each episode is generated from verified facts that match its years and categories (or facts you pin to it)."
         actions={<button className="btn" onClick={() => setNewSeries(!newSeries)}>+ New series</button>} />
       <ErrorBox error={error} />
       {newSeries && <NewSeries onDone={() => { setNewSeries(false); reload(); }} />}

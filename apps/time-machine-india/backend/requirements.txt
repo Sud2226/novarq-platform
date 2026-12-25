@@ -1,4 +1,4 @@
-fastapi>=0.115
+fastapi>=0.121
 uvicorn[standard]>=0.30
 sqlalchemy>=2.0
 pydantic-settings>=2.4
@@ -18,3 +18,4 @@ cairocffi>=1.7
 tzdata>=2024.1
 xai-sdk>=1.21.0
 pytest>=8.3
+pypdf>=5.0

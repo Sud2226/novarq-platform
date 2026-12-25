@@ -5,6 +5,8 @@
 
 A working studio that researches, scripts, illustrates, animates, scores, renders, reviews, schedules and publishes nostalgia Reels to an Instagram professional account through Meta's official API.
 
+**Universal studio:** videos, pictures, carousels and stories on any subject. See [docs/STUDIO.md](docs/STUDIO.md).
+
 ## What works today (MVP)
 
 | Capability | Status | Engine |

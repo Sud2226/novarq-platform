@@ -54,6 +54,7 @@ def create_all():
     if _schema_ready:
         return
     from . import migrations, models  # noqa: F401  (register tables)
+    from .studio import models as _studio_models  # noqa: F401
     from .trends import models as _trend_models  # noqa: F401
     Base.metadata.create_all(engine())
     migrations.run(engine())
@@ -76,7 +77,7 @@ def session_scope() -> Iterator[Session]:
 
 
 def get_db() -> Iterator[Session]:
-    """FastAPI dependency."""
+    """FastAPI dependency. Use with scope="function", so the save finishes before the answer is sent."""
     if _SessionLocal is None:
         init_engine()
     s = _SessionLocal()
