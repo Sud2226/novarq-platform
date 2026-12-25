@@ -60,13 +60,15 @@ def latest_by_job(db: Session) -> dict[int, dict]:
     return out
 
 
-def summary(db: Session) -> dict:
+def summary(db: Session, accounts: set[int] | None = None) -> dict:
     latest = latest_by_job(db)
     totals = {k: 0 for k in KEYS}
     rows = []
     by = {"series": defaultdict(lambda: defaultdict(float)), "year": defaultdict(lambda: defaultdict(float)),
           "category": defaultdict(lambda: defaultdict(float))}
     for pj in db.scalars(select(PublishJob).where(PublishJob.status == PublishStatus.published.value)).all():
+        if accounts is not None and pj.account_id not in accounts:
+            continue
         m = latest.get(pj.id, {})
         reel = db.get(Reel, pj.reel_id)
         ep = db.get(Episode, reel.episode_id)
@@ -87,7 +89,7 @@ def summary(db: Session) -> dict:
                      "metrics": m, "has_insights": bool(m)})
     interactions = sum((totals[k] or 0) for k in ("likes", "comments", "shares", "saved"))
     eng_rate = round(100 * interactions / totals["reach"], 2) if totals["reach"] else None
-    snaps = db.scalars(select(AccountSnapshot).order_by(AccountSnapshot.fetched_at)).all()
+    snaps = [x for x in db.scalars(select(AccountSnapshot).order_by(AccountSnapshot.fetched_at)).all() if accounts is None or x.account_id in accounts]
     growth = None
     if len(snaps) >= 2 and snaps[0].followers_count is not None and snaps[-1].followers_count is not None:
         growth = snaps[-1].followers_count - snaps[0].followers_count
@@ -101,8 +103,8 @@ def summary(db: Session) -> dict:
             "has_data": any(r["has_insights"] for r in rows)}
 
 
-def weekly_report(db: Session) -> dict:
-    data = summary(db)
+def weekly_report(db: Session, accounts: set[int] | None = None) -> dict:
+    data = summary(db, accounts)
     week_ago = datetime.now(timezone.utc) - timedelta(days=7)
     recent = [r for r in data["reels"] if r["published_at"] and datetime.fromisoformat(r["published_at"]).replace(tzinfo=timezone.utc) >= week_ago]
     suggestions = []

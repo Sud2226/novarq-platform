@@ -399,6 +399,7 @@ def write_story(pid: int, body: FeedbackIn, request: Request, db: Session = Depe
 # ------------------------------------------------------------------ scenes
 class SceneIn(BaseModel):
     title: str | None = Field(None, max_length=160)
+    chapter: str | None = Field(None, max_length=160)
     duration: float | None = Field(None, ge=1, le=60)
     narration: str | None = Field(None, max_length=2000)
     visual: str | None = Field(None, max_length=2000)
@@ -445,8 +446,8 @@ def apply_scene(db: Session, p: StudioProject, s: StudioScene, body: SceneIn) ->
 def add_scene(pid: int, body: SceneIn, after: int | None = None, db: Session = Depends(get_db, scope="function")):
     """`after` is a scene id; without it the scene goes last."""
     p, rows = project(db, pid), service.scenes_of(db, pid)
-    if len(rows) >= 30:
-        raise HTTPException(409, "A project can have up to 30 scenes")
+    if len(rows) >= 250:
+        raise HTTPException(409, "A project can have up to 250 scenes")
     at = next((i + 1 for i, s in enumerate(rows) if s.id == after), len(rows))
     s = StudioScene(project_id=pid, position=at, title="New scene", warnings=[])
     for x in rows[at:]:

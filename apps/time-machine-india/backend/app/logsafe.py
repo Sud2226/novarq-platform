@@ -10,8 +10,8 @@ import logging
 import re
 
 _PATTERNS = [
-    (re.compile(r"(?i)\b(access_token|input_token|fb_exchange_token|client_secret|app_secret|code|state|token|password|secret)=([^&\s\"']+)"), r"\1=[REDACTED]"),
-    (re.compile(r'(?i)("(?:access_token|client_secret|app_secret|token|password|secret)"\s*:\s*")[^"]*(")'), r"\1[REDACTED]\2"),
+    (re.compile(r"(?i)\b(access_token|refresh_token|id_token|input_token|fb_exchange_token|client_secret|app_secret|code|state|token|password|secret)=([^&\s\"']+)"), r"\1=[REDACTED]"),
+    (re.compile(r'(?i)("(?:access_token|refresh_token|id_token|client_secret|app_secret|token|password|secret)"\s*:\s*")[^"]*(")'), r"\1[REDACTED]\2"),
     (re.compile(r"(?i)\b(bearer)\s+[A-Za-z0-9._~+/=-]{8,}"), r"\1 [REDACTED]"),
     (re.compile(r"\bIG[A-Za-z0-9_-]{20,}"), "[REDACTED_IG_TOKEN]"),
     (re.compile(r"\bEAA[A-Za-z0-9]{20,}"), "[REDACTED_FB_TOKEN]"),
@@ -59,7 +59,7 @@ def install() -> None:
 
     s = get_settings()
     for v in (s.app_secret_key, s.app_secret_key_previous, s.studio_api_token, s.instagram_app_secret,
-              s.anthropic_api_key, s.openai_api_key, s.xai_api_key, s.elevenlabs_api_key, s.youtube_api_key, s.x_bearer_token, s.reddit_client_secret, s.s3_secret_access_key):
+              s.anthropic_api_key, s.openai_api_key, s.xai_api_key, s.elevenlabs_api_key, s.youtube_api_key, s.youtube_client_secret, s.x_bearer_token, s.reddit_client_secret, s.s3_secret_access_key):
         register_secret(v)
     logging.getLogger("httpx").setLevel(logging.WARNING)
     logging.getLogger("httpcore").setLevel(logging.WARNING)

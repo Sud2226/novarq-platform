@@ -86,6 +86,7 @@ def _register_handlers() -> None:
     if _registered:
         return
     from .services import pipeline, publisher, insights  # noqa: F401  (decorators register handlers)
+    from .social import jobs as _social_jobs  # noqa: F401
     from .studio import jobs as _studio_jobs  # noqa: F401
     from .trends import jobs as _trend_jobs  # noqa: F401
 

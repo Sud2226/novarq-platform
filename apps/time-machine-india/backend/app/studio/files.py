@@ -48,7 +48,10 @@ def link(media_id: int | None, download: bool = False) -> str:
     if not media_id:
         return ""
     exp = (int(time.time()) // 3600 + 1) * 3600 + LINK_SECONDS  # same link for an hour, so browsers can cache it
-    return f"{get_settings().api_public_url.rstrip('/')}/api/studio/files/{media_id}?exp={exp}&sig={_sign(media_id, exp)}{'&download=1' if download else ''}"
+    s = get_settings()
+    # On the platform the app answers on several domains and each has its own sign-in, so the link stays on the one in use.
+    base = s.app_base_path.rstrip("/") if s.platform_app else s.api_public_url.rstrip("/")
+    return f"{base}/api/studio/files/{media_id}?exp={exp}&sig={_sign(media_id, exp)}{'&download=1' if download else ''}"
 
 
 def valid(media_id: int, exp: int, sig: str) -> bool:
@@ -180,7 +183,7 @@ def ingest(db: Session, data: bytes, name: str, *, role: str, user: str, project
         storage.put(key)
         m = StudioMedia(kind="video", origin="uploaded", key=key, mime="video/mp4", width=p["video"]["width"], height=p["video"]["height"], duration=p["duration"], size=storage.local_path(key).stat().st_size, **common)
     else:
-        key = _convert(data, ["-t", "600", "-vn", "-ac", "2", "-ar", "48000", "-b:a", "192k", "-map_metadata", "-1"], "mp3")
+        key = _convert(data, ["-t", "2400", "-vn", "-ac", "2", "-ar", "48000", "-b:a", "192k", "-map_metadata", "-1"], "mp3")
         storage.put(key)
         m = StudioMedia(kind="audio", origin="uploaded", key=key, mime="audio/mpeg", duration=probe(storage.local_path(key))["duration"], size=storage.local_path(key).stat().st_size, **common)
     db.add(m)
@@ -196,6 +199,10 @@ def in_use(db: Session, media_id: int, without_project: int | None = None) -> bo
         return True
     others = select(StudioProject).where(StudioProject.id != (without_project or 0))
     if any(media_id in ((p.audio or {}).get("music_id"), (p.audio or {}).get("narration_id"), p.render_id) or media_id in ((p.config or {}).get("references") or []) for p in db.scalars(others).all()):
+        return True
+    from ..social.models import Publication, PublicationTarget
+
+    if any(media_id == p.cover_id or media_id in p.media for p in db.scalars(select(Publication)).all()) or any(media_id in (t.media_override or []) or media_id == t.fields.get("cover_id") for t in db.scalars(select(PublicationTarget)).all()):
         return True
     return any(media_id in (s.get("image_id"), s.get("clip_id"), s.get("voice_id")) for v in db.scalars(select(StudioVersion).where(StudioVersion.project_id != (without_project or 0))).all() for s in v.snapshot.get("scenes", []))
 

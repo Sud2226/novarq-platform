@@ -1,7 +1,7 @@
 """Settings → Integrations → Instagram. All routes require the studio admin token (see main.py)."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..models import InstagramAccount
 from ..services import ig_integration as svc, instagram as ig
+from ..social import access
 from ..services.ig_config import normalise_base_url, redirect_uri_for, resolve
 
 router = APIRouter(prefix="/api/integrations/instagram", tags=["integrations"])
@@ -56,9 +57,9 @@ def validate(db: Session = Depends(get_db, scope="function")):
 
 
 @router.get("/status")
-def status(db: Session = Depends(get_db, scope="function")):
+def status(request: Request, db: Session = Depends(get_db, scope="function")):
     cfg = resolve(db)
-    accts = db.scalars(select(InstagramAccount).order_by(InstagramAccount.is_default.desc(), InstagramAccount.id)).all()
+    accts = db.scalars(select(InstagramAccount).where(InstagramAccount.id.in_(access.instagram_ids(db, request))).order_by(InstagramAccount.is_default.desc(), InstagramAccount.id)).all()
     r = svc.row(db)
     return {**svc.overall_status(db, cfg), "accounts": [svc.account_view(db, a, cfg) for a in accts],
             "last_test": (r.last_test or None) if r else None}
@@ -69,7 +70,9 @@ class TestIn(BaseModel):
 
 
 @router.post("/test")
-def test(body: TestIn | None = None, db: Session = Depends(get_db, scope="function")):
+def test(request: Request, body: TestIn | None = None, db: Session = Depends(get_db, scope="function")):
+    if body and body.account_id:
+        access.instagram(db, body.account_id, request)
     with ig.http_client() as c:
         return svc.test_connection(db, c, body.account_id if body else None)
 
@@ -79,18 +82,17 @@ class AccountIn(BaseModel):
 
 
 @router.post("/disconnect")
-def disconnect(body: AccountIn, db: Session = Depends(get_db, scope="function")):
+def disconnect(body: AccountIn, request: Request, db: Session = Depends(get_db, scope="function")):
     from .publishing import disconnect_account
 
-    a = db.get(InstagramAccount, body.account_id)
-    if a is None:
-        raise HTTPException(404, "Account not found")
+    a = access.instagram(db, body.account_id, request, manage=True)
     disconnect_account(db, a)
     return svc.account_view(db, a, resolve(db))
 
 
 @router.post("/default")
-def make_default(body: AccountIn, db: Session = Depends(get_db, scope="function")):
+def make_default(body: AccountIn, request: Request, db: Session = Depends(get_db, scope="function")):
+    access.instagram(db, body.account_id, request, manage=True)
     try:
         a = svc.set_default(db, body.account_id)
     except svc.ConfigError as e:

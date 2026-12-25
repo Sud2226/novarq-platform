@@ -44,7 +44,7 @@ def research(job_id=None, reel_id=None, project_id=0, user="", **_):
 def story(job_id=None, reel_id=None, project_id=0, user="", feedback="", **_):
     def go(say):
         say("writing the story and storyboard")
-        service.make_story(project_id, user, feedback)
+        service.make_story(project_id, user, feedback, say)
         with session_scope() as db:
             p = db.get(StudioProject, project_id)
             auto = p.config.get("auto") and not feedback
@@ -80,7 +80,7 @@ def automatic(project_id: int, user: str, say) -> None:
         service.make_research(project_id, user, say)
         say("stopped so you can check the facts")
         return
-    service.make_story(project_id, user)
+    service.make_story(project_id, user, say=say)
     media(project_id, user, say)
 
 

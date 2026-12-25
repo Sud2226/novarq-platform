@@ -225,6 +225,12 @@ class OAuthState(Base):
     redirect_uri: Mapped[str] = mapped_column(String(400), default="")
     app_id: Mapped[str] = mapped_column(String(40), default="")
     expected_account_id: Mapped[int | None] = mapped_column(Integer, nullable=True)  # set by "Reauthorize"
+    # --- added in migration 5: who started it, for which platform, and where to go back to ---
+    platform: Mapped[str] = mapped_column(String(20), default="instagram")
+    owner: Mapped[str] = mapped_column(String(80), default="")
+    owner_name: Mapped[str] = mapped_column(String(120), default="")
+    return_to: Mapped[str] = mapped_column(String(200), default="")
+    verifier: Mapped[str] = mapped_column(String(128), default="")
 
 
 class PublishJob(Base):
