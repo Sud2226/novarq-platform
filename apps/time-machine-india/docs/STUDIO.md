@@ -48,7 +48,8 @@ Idea → format → settings → brief (approve) → research (approve, when fac
 - One job per project; 150 AI requests per person in 10 minutes; optional monthly budget.
 
 ## Limits
-- Lip-sync, cloned voices, AI upscaling and automatic YouTube, Facebook, LinkedIn or carousel posting are not built.
+- Lip-sync, cloned voices, AI upscaling and LinkedIn, X or Pinterest posting are not built. Posting to Instagram, YouTube and Facebook: see SOCIAL_PUBLISHING.md.
+- Videos over 150 seconds are planned and written in chapters and rendered in parts of about 200 seconds, so memory stays low. Rendering takes about as long as the video plays.
 - Voice comes from ElevenLabs or OpenAI. Languages other than English depend on the chosen voice; listen to a sample first.
 - Prices in `usage.py` are list prices from December 2026. Update them when a provider changes its own.
 

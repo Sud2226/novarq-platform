@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 from fastapi import HTTPException, Request
 from sqlalchemy import or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..models import InstagramAccount
@@ -77,7 +78,13 @@ def mirror_instagram(db: Session) -> None:
         a = known.get(ig.id)
         if a is None:
             a = SocialAccount(platform="instagram", external_id=ig.ig_user_id, ig_id=ig.id, owner="", shared=True, connected_at=ig.connected_at)
-            db.add(a)
+            try:
+                with db.begin_nested():
+                    db.add(a)
+            except IntegrityError:  # another request added it a moment ago
+                a = db.scalar(select(SocialAccount).where(SocialAccount.ig_id == ig.id))
+                if a is None:
+                    continue
         sync_instagram(a, ig)
     db.flush()
 

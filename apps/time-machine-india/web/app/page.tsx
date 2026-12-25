@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { useApi } from "@/lib/api";
+import { api, useApi } from "@/lib/api";
 import { Card, Empty, ErrorBox } from "@/components/ui";
 import { EXAMPLES, FormatCards, ProjectTiles, useOptions } from "@/components/studio";
 
@@ -14,6 +14,7 @@ export default function Home() {
   const { data, error } = useApi("/api/studio/projects?page_size=8");
   const o = useOptions();
   const pending = useApi<any[]>("/api/reels?status=pending_approval").data?.length ?? 0;
+  const notices = useApi<any[]>("/api/social/notices");
   const off = o ? (["text", "image", "voice"] as const).filter((k) => !o.providers[k].ready) : [];
   const start = () => { sessionStorage.setItem("tm_idea", idea); router.push(`/create?format=${format}`); };
   return (
@@ -35,6 +36,7 @@ export default function Home() {
         <div className="chips" style={{ marginTop: 12 }}>{EXAMPLES.map((x) => <button type="button" className="chip" key={x} onClick={() => setIdea(x)}>{x}</button>)}</div>
         <FormatCards value={format} onChange={setFormat} />
       </form>
+      {(notices.data ?? []).map((n) => <div key={n.id} className={`alert ${n.tone}`}><span className="row gap" style={{ justifyContent: "space-between" }}><span>{n.link ? <Link href={n.link}>{n.text}</Link> : n.text}</span><button className="btn sm ghost" onClick={async () => { await api(`/api/social/notices/${n.id}/read`, { method: "POST" }); notices.reload(); }}>Got it</button></span></div>)}
       {off.length > 0 && <div className="alert warn">Not connected yet: {off.map((k) => ({ text: "writing", image: "pictures", voice: "voice" })[k]).join(", ")}. <Link href="/settings/ai">See what to add</Link></div>}
       {pending > 0 && <div className="alert info">{pending} {pending === 1 ? "video is" : "videos are"} waiting for approval. <Link href="/approvals">Review now</Link></div>}
       <Card title="Recent projects" actions={<Link className="btn sm" href="/projects">All projects</Link>}>

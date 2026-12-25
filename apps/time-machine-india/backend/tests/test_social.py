@@ -849,3 +849,12 @@ def test_on_the_platform_each_domain_keeps_its_own_sign_in(client, web, monkeypa
     assert items and items[0]["mine"]
     assert files.link(5).startswith("/timemachine/api/studio/files/5?")
     assert client.put("/api/social/apps/youtube", json={}, headers=h).status_code == 403
+
+
+def test_two_first_requests_at_once_register_an_account_once(client, web):
+    from concurrent.futures import ThreadPoolExecutor
+
+    make_account("17841400000000955")
+    with ThreadPoolExecutor(8) as pool:
+        codes = list(pool.map(lambda _: client.get("/api/social/accounts").status_code, range(16)))
+    assert set(codes) == {200} and len(client.get("/api/social/accounts").json()["items"]) == 1
