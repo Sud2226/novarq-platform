@@ -63,7 +63,15 @@ def m3_unified_login(conn: Connection) -> None:
         })
 
 
-MIGRATIONS = [(1, m1_baseline), (2, m2_instagram_integration), (3, m3_unified_login)]
+def m4_trend_intelligence(conn: Connection) -> None:
+    """New trend tables come from create_all(); these link reels and episodes to them."""
+    if not inspect(conn).has_table("episodes"):
+        return  # create_all() creates both tables complete
+    _add_columns(conn, "episodes", {"language": ("VARCHAR(8) NOT NULL DEFAULT 'en'", "VARCHAR(8) NOT NULL DEFAULT 'en'")})
+    _add_columns(conn, "reels", {"trend_topic_id": ("INTEGER", "INTEGER"), "predicted_score": ("FLOAT", "DOUBLE PRECISION")})
+
+
+MIGRATIONS = [(1, m1_baseline), (2, m2_instagram_integration), (3, m3_unified_login), (4, m4_trend_intelligence)]
 
 
 def run(engine) -> list[int]:

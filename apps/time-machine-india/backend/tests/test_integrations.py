@@ -466,7 +466,7 @@ def test_migration_upgrades_an_old_schema_without_losing_rows(tmp_path):
         c.execute(text("CREATE TABLE oauth_states (state VARCHAR(80) PRIMARY KEY, created_at TIMESTAMP, used BOOLEAN)"))
         c.execute(text("INSERT INTO instagram_accounts (id, ig_user_id, username, access_token_enc, scopes, active) "
                        "VALUES (7, '1784', 'legacy', 'enc', '[]', 1)"))
-    assert migrations.run(eng) == [1, 2, 3]
+    assert migrations.run(eng) == [1, 2, 3, 4]
     assert migrations.run(eng) == []  # idempotent
     cols = {c["name"] for c in inspect(eng).get_columns("instagram_accounts")}
     assert {"is_default", "profile_picture_url", "reauth_required", "permission_checks", "app_id"} <= cols

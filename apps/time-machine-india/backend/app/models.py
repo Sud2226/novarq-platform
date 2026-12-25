@@ -99,6 +99,7 @@ class Episode(Base):
     year_to: Mapped[int | None] = mapped_column(Integer, nullable=True)
     categories: Mapped[list] = mapped_column(JSON, default=list)
     fact_ids: Mapped[list] = mapped_column(JSON, default=list)  # optional pinned facts
+    language: Mapped[str] = mapped_column(String(8), default="en")  # en | hi | mr (migration 4)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     series: Mapped[Series] = relationship(back_populates="episodes")
     reels: Mapped[list[Reel]] = relationship(back_populates="episode", order_by="Reel.id")
@@ -122,6 +123,8 @@ class Reel(Base):
     render_meta: Mapped[dict] = mapped_column(JSON, default=dict)
     music_asset_id: Mapped[int | None] = mapped_column(ForeignKey("assets.id", ondelete="SET NULL"), nullable=True)
     error: Mapped[str] = mapped_column(Text, default="")
+    trend_topic_id: Mapped[int | None] = mapped_column(Integer, nullable=True)  # set when a trend started this reel (migration 4)
+    predicted_score: Mapped[float | None] = mapped_column(Float, nullable=True)  # the trend score at that moment
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
     episode: Mapped[Episode] = relationship(back_populates="reels")

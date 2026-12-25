@@ -42,7 +42,7 @@ def dispatch(job_id: int) -> None:
         with session_scope() as s:
             kind = s.get(Job, job_id).kind
         # Renders are CPU-heavy and slow; keep them off the queue that publishes on time.
-        celery_app.send_task("tm.run_job", args=[job_id], queue="render" if kind == "generate_reel" else "default")
+        celery_app.send_task("tm.run_job", args=[job_id], queue="render" if kind == "generate_reel" or kind.startswith("trends_") else "default")
     else:
         threading.Thread(target=run_job, args=(job_id,), daemon=True, name=f"job-{job_id}").start()
 
@@ -86,6 +86,7 @@ def _register_handlers() -> None:
     if _registered:
         return
     from .services import pipeline, publisher, insights  # noqa: F401  (decorators register handlers)
+    from .trends import jobs as _trend_jobs  # noqa: F401
 
     _registered = True
 

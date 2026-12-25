@@ -24,9 +24,31 @@ def _terms(fact: Fact) -> list[str]:
     return list(dict.fromkeys([n.replace(",", "") for n in nums] + words))[:8]
 
 
+def public_url(url: str) -> bool:
+    """Only ordinary public web addresses: source links can come from an AI or a pasted page."""
+    import ipaddress
+    import socket
+    from urllib.parse import urlsplit
+
+    try:
+        u = urlsplit(url)
+        if u.scheme not in ("http", "https") or not u.hostname or u.port not in (None, 80, 443):
+            return False
+        return all(ipaddress.ip_address(i[4][0]).is_global for i in socket.getaddrinfo(u.hostname, None))
+    except ValueError:
+        return False
+    except OSError:
+        return True  # unknown host: the request itself will fail and be reported
+
+
+def _guard(request: httpx.Request) -> None:
+    if not public_url(str(request.url)):
+        raise httpx.UnsupportedProtocol("Not a public web address")
+
+
 def check_sources(fact: Fact, client: httpx.Client | None = None) -> dict:
     own = client is None
-    client = client or httpx.Client(timeout=20, follow_redirects=True, headers={"User-Agent": UA})
+    client = client or httpx.Client(timeout=20, follow_redirects=True, headers={"User-Agent": UA}, event_hooks={"request": [_guard]})
     results = []
     terms = _terms(fact)
     try:

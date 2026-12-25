@@ -121,7 +121,7 @@ def stage_storyboard(reel_id: int, job_id: int | None) -> dict:
     with session_scope() as s:
         reel = s.get(Reel, reel_id)
         ep = s.get(Episode, reel.episode_id)
-        reel.storyboard = sb.build(reel.script, ep.series.code, ep.number)
+        reel.storyboard = sb.build(reel.script, ep.series.code, ep.number, ep.language)
         return {"provider": "rules", "scenes": len(reel.storyboard["scenes"])}
 
 
@@ -166,7 +166,7 @@ def stage_voice(reel_id: int, job_id: int | None) -> dict:
         text = sc.get("narration", "").strip()
         if not text:
             continue
-        mp3 = tts.synthesize(text)
+        mp3 = tts.synthesize(text, language=board.get("language", "en"))
         key = f"reels/{reel_id}/voice_{sc['idx']:02d}.mp3"
         storage.local_path(key).write_bytes(mp3)
         storage.put(key)

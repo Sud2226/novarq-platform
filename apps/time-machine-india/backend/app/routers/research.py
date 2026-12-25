@@ -16,7 +16,8 @@ from ..services import research
 from ..services.providers import llm
 
 router = APIRouter(prefix="/api", tags=["research"])
-CATEGORIES = ["fashion", "technology", "games", "social", "mumbai", "food", "nightlife", "movies", "television", "music"]
+CATEGORIES = ["fashion", "technology", "games", "social", "mumbai", "food", "nightlife", "movies", "television", "music",
+              "brands", "cricket", "festivals", "history", "childhood"]
 
 
 class SourceIn(BaseModel):
@@ -28,7 +29,7 @@ class SourceIn(BaseModel):
 
 class FactIn(BaseModel):
     id: str | None = None
-    year: int = Field(ge=1990, le=2020)
+    year: int = Field(ge=1900, le=2020)
     year_end: int | None = None
     category: str
     scope: str = Scope.national.value

@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from ..models import Episode, Fact, FactStatus, Reel, Series
 from .providers import llm
 
+TREND_SERIES = "TR"  # episodes started from AI Trend Intelligence
 BEATS = ["hook", "time_transition", "nostalgia", "emotional", "engagement", "end_card"]
 WORDS_PER_SEC = 2.5
 RESTRICTED = re.compile(r"\b(smok\w*|cigarett\w*|tobacco|hookah\w*|sheesha|beer|whisk(?:e)?y|vodka|rum|alcohol\w*|liquor|drunk)\b", re.I)
@@ -103,7 +104,8 @@ def total_duration(script: dict) -> float:
 
 
 def _numbers(text: str) -> set[str]:
-    return {t.replace(",", "").rstrip(".") for t in NUM_TOKEN.findall(text or "")}
+    text = re.sub(r"\d", lambda m: str(int(m.group())), text or "")  # Devanagari digits count as numbers too
+    return {t.replace(",", "").rstrip(".") for t in NUM_TOKEN.findall(text)}
 
 
 # ------------------------------------------------------------------ validation
@@ -273,12 +275,15 @@ HARD RULES:
 - Output a single JSON object, nothing else."""
 
 
+LANGUAGES = {"en": "Indian English", "hi": "conversational Hindi in Devanagari script", "mr": "conversational Marathi in Devanagari script"}
+
+
 def llm_script(episode: Episode, series: Series, facts: list[Fact], previous: list[dict], next_part: int,
                feedback: list[str] | None = None) -> dict:
     fact_lines = "\n".join(
         f'- id="{f.id}" year="{year_label(f)}" scope={f.scope} headline="{f.headline}" claim="{f.claim}" suggested_line="{f.memory_line}"'
         for f in facts)
-    prev_hooks = [p["scenes"][0]["narration"] for p in previous[:15] if p.get("scenes")]
+    prev_hooks = [p["scenes"][0].get("narration", "") for p in previous[:15] if p.get("scenes")]
     target = episode.focus_year or min(f.year for f in facts)
     user = f"""Series: {series.title} — {series.theme}
 Episode {episode.number}: {episode.title}. {episode.brief}
@@ -305,7 +310,13 @@ Return JSON:
 Total spoken words across scenes: 90-130 (30-60 seconds)."""
     if feedback:
         user += "\n\nYour previous draft failed validation. Fix these problems:\n- " + "\n- ".join(feedback)
-    data = llm.complete_json(SYSTEM, user)
+    system = SYSTEM
+    if episode.language != "en":
+        system += (f"\n- Write title, narration, on_screen_text, kicker and caption in {LANGUAGES[episode.language]}, not English. "
+                   "Use the digits 0-9. Keep 'visual', beat names and fact ids in English.")
+    if series.code == TREND_SERIES:
+        system += "\n- This series covers any Indian memory from the 1940s to 2017, not only 2000-2017."
+    data = llm.complete_json(system, user)
     data["engine"] = llm.engine_label()
     data.setdefault("target_year", target)
     motif_by_fact = {f.id: (f.motif, f.motif_params or {}) for f in facts}
@@ -350,6 +361,9 @@ def write_script(db: Session, episode: Episode, reel_id: int | None = None) -> t
             feedback = errs
         if feedback:
             warnings.append(f"LLM drafts failed validation ({'; '.join(feedback)}); used the offline writer instead.")
+    if episode.language != "en":
+        raise ScriptValidationError([f"The {LANGUAGES[episode.language].split(' in ')[0]} script needs a working AI provider: the built-in writer is English only. "
+                                     + " ".join(warnings)])
     script = offline_script(episode, series, facts, previous, next_part)
     errs = validate(script, facts, previous)
     if errs:

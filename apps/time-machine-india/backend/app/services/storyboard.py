@@ -23,7 +23,7 @@ NOSTALGIA_CAMERAS = ["push_in", "pan_right", "pull_out", "tilt_up", "pan_left", 
 NOSTALGIA_TRANSITIONS = ["flash", "whip", "crossfade", "whip", "crossfade", "whip"]
 
 
-def build(script: dict, series_code: str, episode_number: int) -> dict:
+def build(script: dict, series_code: str, episode_number: int, language: str = "en") -> dict:
     scenes = []
     n = 0
     for i, sc in enumerate(script["scenes"]):
@@ -56,6 +56,7 @@ def build(script: dict, series_code: str, episode_number: int) -> dict:
     return {
         "fps": 30, "width": 1080, "height": 1920,
         "target_year": script.get("target_year"),
+        "language": language,
         "brand_label": f"{series_code} · PART {episode_number}",
         "next_label": next((s.get("on_screen_text") for s in script["scenes"] if s["beat"] == "end_card"), "COMING NEXT"),
         "tagline": "Some Memories Never Get Old. Let's Go Back.",
