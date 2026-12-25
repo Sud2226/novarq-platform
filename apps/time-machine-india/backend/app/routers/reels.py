@@ -21,7 +21,7 @@ router = APIRouter(prefix="/api", tags=["reels"])
 
 
 @router.get("/reels")
-def list_reels(status: str | None = None, db: Session = Depends(get_db)):
+def list_reels(status: str | None = None, db: Session = Depends(get_db, scope="function")):
     q = select(Reel).order_by(Reel.updated_at.desc())
     if status:
         q = q.where(Reel.status.in_(status.split(",")))
@@ -29,7 +29,7 @@ def list_reels(status: str | None = None, db: Session = Depends(get_db)):
 
 
 @router.get("/reels/{reel_id}")
-def get_reel(reel_id: int, db: Session = Depends(get_db)):
+def get_reel(reel_id: int, db: Session = Depends(get_db, scope="function")):
     r = db.get(Reel, reel_id) or _404()
     out = ser(r, full=True)
     out["facts"] = [{"id": f.id, "year": f.year, "title": f.title, "claim": f.claim, "scope": f.scope, "sources": f.sources}
@@ -56,7 +56,7 @@ class ReelPatch(BaseModel):
 
 
 @router.patch("/reels/{reel_id}")
-def patch_reel(reel_id: int, body: ReelPatch, db: Session = Depends(get_db)):
+def patch_reel(reel_id: int, body: ReelPatch, db: Session = Depends(get_db, scope="function")):
     r = db.get(Reel, reel_id) or _404()
     data = body.model_dump(exclude_unset=True)
     if r.status == ReelStatus.published.value:
@@ -88,7 +88,7 @@ class ScriptPatch(BaseModel):
 
 
 @router.put("/reels/{reel_id}/script")
-def edit_script(reel_id: int, body: ScriptPatch, db: Session = Depends(get_db)):
+def edit_script(reel_id: int, body: ScriptPatch, db: Session = Depends(get_db, scope="function")):
     r = db.get(Reel, reel_id) or _404()
     if r.status in (ReelStatus.generating.value, ReelStatus.published.value):
         raise HTTPException(409, f"Can't edit while {r.status}")
@@ -116,7 +116,7 @@ class RunIn(BaseModel):
 
 
 @router.post("/reels/{reel_id}/run")
-def run(reel_id: int, body: RunIn, db: Session = Depends(get_db)):
+def run(reel_id: int, body: RunIn, db: Session = Depends(get_db, scope="function")):
     r = db.get(Reel, reel_id) or _404()
     if body.from_stage not in STAGES:
         raise HTTPException(400, f"from_stage must be one of {STAGES}")
@@ -140,7 +140,7 @@ class DecisionIn(BaseModel):
 
 
 @router.post("/reels/{reel_id}/approve")
-def approve(reel_id: int, body: DecisionIn, db: Session = Depends(get_db)):
+def approve(reel_id: int, body: DecisionIn, db: Session = Depends(get_db, scope="function")):
     r = db.get(Reel, reel_id) or _404()
     if r.status not in (ReelStatus.pending_approval.value, ReelStatus.rejected.value):
         raise HTTPException(409, f"Only rendered reels awaiting review can be approved (status is {r.status})")
@@ -156,7 +156,7 @@ def approve(reel_id: int, body: DecisionIn, db: Session = Depends(get_db)):
 
 
 @router.post("/reels/{reel_id}/reject")
-def reject(reel_id: int, body: DecisionIn, db: Session = Depends(get_db)):
+def reject(reel_id: int, body: DecisionIn, db: Session = Depends(get_db, scope="function")):
     r = db.get(Reel, reel_id) or _404()
     if r.status == ReelStatus.published.value:
         raise HTTPException(409, "Already published")
@@ -174,7 +174,7 @@ class ScheduleIn(BaseModel):
 
 
 @router.post("/reels/{reel_id}/schedule")
-def schedule(reel_id: int, body: ScheduleIn, db: Session = Depends(get_db)):
+def schedule(reel_id: int, body: ScheduleIn, db: Session = Depends(get_db, scope="function")):
     r = db.get(Reel, reel_id) or _404()
     try:
         local = datetime.strptime(f"{body.date} {body.time}", "%Y-%m-%d %H:%M")
@@ -192,7 +192,7 @@ class PublishNowIn(BaseModel):
 
 
 @router.post("/reels/{reel_id}/publish-now")
-def publish_now(reel_id: int, body: PublishNowIn, db: Session = Depends(get_db)):
+def publish_now(reel_id: int, body: PublishNowIn, db: Session = Depends(get_db, scope="function")):
     if not body.confirm:
         raise HTTPException(400, "Publishing is irreversible: resend with confirm=true after previewing the reel")
     r = db.get(Reel, reel_id) or _404()
@@ -214,7 +214,7 @@ def publish_now(reel_id: int, body: PublishNowIn, db: Session = Depends(get_db))
 
 # ------------------------------------------------------------------ assets (licensed music)
 @router.get("/assets")
-def list_assets(kind: str | None = None, db: Session = Depends(get_db)):
+def list_assets(kind: str | None = None, db: Session = Depends(get_db, scope="function")):
     q = select(Asset).order_by(Asset.id.desc()).limit(200)
     if kind:
         q = q.where(Asset.kind == kind)
@@ -224,7 +224,7 @@ def list_assets(kind: str | None = None, db: Session = Depends(get_db)):
 
 @router.post("/assets/music")
 async def upload_music(file: UploadFile = File(...), label: str = Form(...), license: str = Form(...),
-                       db: Session = Depends(get_db)):
+                       db: Session = Depends(get_db, scope="function")):
     if len(license.strip()) < 10:
         raise HTTPException(400, "Describe the licence (source, licence type, proof/URL). Unlicensed music can't be used.")
     ext = (file.filename or "track.mp3").rsplit(".", 1)[-1].lower()

@@ -82,6 +82,10 @@ def captions(text: str, start: float, seconds: float, per_line: int = 34) -> lis
             cur = trial
     if cur:
         parts.append(cur)
+    if len(parts) > 1 and len(parts[-1]) < 10:  # no single leftover word
+        *head, last = parts[-2].split()
+        if head and not re.search(r"[.!?।]$", parts[-2]):
+            parts[-2:] = [" ".join(head), f"{last} {parts[-1]}"]
     total, t, out = sum(len(p) for p in parts) or 1, start, []
     for p in parts:
         d = seconds * len(p) / total

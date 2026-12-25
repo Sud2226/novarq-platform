@@ -124,7 +124,7 @@ def touch(p: StudioProject) -> None:
 
 # ------------------------------------------------------------------ options, home, files
 @router.get("/options")
-def options(request: Request, db: Session = Depends(get_db)):
+def options(request: Request, db: Session = Depends(get_db, scope="function")):
     pref = db.get(CreativePreference, actor(request))
     return {**catalog.public(), "max_seconds": get_settings().studio_max_seconds, "preferences": pref.data if pref else {}, "uploads_mb": files.LIMITS, "providers": engines(),
             "brands": [{"id": b.id, "name": b.name, "is_default": b.is_default} for b in db.scalars(select(BrandProfile).order_by(BrandProfile.name)).all()],
@@ -138,14 +138,14 @@ def engines() -> dict:
 
 
 @router.put("/preferences")
-def save_preferences(body: dict, request: Request, db: Session = Depends(get_db)):
+def save_preferences(body: dict, request: Request, db: Session = Depends(get_db, scope="function")):
     keep = {k: body[k] for k in ("language", "style", "audience", "tone", "duration", "platform", "format") if isinstance(body.get(k), (str, int, float)) and len(str(body[k])) <= 300}
     db.merge(CreativePreference(username=actor(request), data=keep))
     return keep
 
 
 @public.get("/files/{media_id}")
-def get_file(media_id: int, exp: int, sig: str, download: bool = False, part: Literal["cover", ""] = "", db: Session = Depends(get_db)):
+def get_file(media_id: int, exp: int, sig: str, download: bool = False, part: Literal["cover", ""] = "", db: Session = Depends(get_db, scope="function")):
     """Signed link: works for a limited time and for this file only."""
     if not files.valid(media_id, exp, sig):
         raise HTTPException(403, "This link has expired. Reload the page.")
@@ -169,7 +169,7 @@ class ProjectIn(BaseModel):
 
 
 @router.get("/projects")
-def list_projects(format: Format | None = None, topic: str | None = None, q: str | None = None, state: Literal["all", "open", "finished"] = "all", page: int = Query(1, ge=1), page_size: int = Query(24, ge=1, le=100), db: Session = Depends(get_db)):
+def list_projects(format: Format | None = None, topic: str | None = None, q: str | None = None, state: Literal["all", "open", "finished"] = "all", page: int = Query(1, ge=1), page_size: int = Query(24, ge=1, le=100), db: Session = Depends(get_db, scope="function")):
     P = StudioProject
     stmt = select(P)
     if format:
@@ -186,7 +186,7 @@ def list_projects(format: Format | None = None, topic: str | None = None, q: str
 
 
 @router.post("/projects")
-def create_project(body: ProjectIn, request: Request, db: Session = Depends(get_db)):
+def create_project(body: ProjectIn, request: Request, db: Session = Depends(get_db, scope="function")):
     try:
         cfg = service.clean_config(body.format, body.config)
     except service.Problem as e:
@@ -209,7 +209,7 @@ def create_project(body: ProjectIn, request: Request, db: Session = Depends(get_
 
 
 @router.post("/samples/{key}")
-def open_sample(key: str, request: Request, db: Session = Depends(get_db)):
+def open_sample(key: str, request: Request, db: Session = Depends(get_db, scope="function")):
     """A sample is an ordinary project loaded from a data file."""
     path = SAMPLES / f"{key}.json"
     if not re.fullmatch(r"[a-z0-9_-]+", key) or not path.exists():
@@ -224,7 +224,7 @@ def open_sample(key: str, request: Request, db: Session = Depends(get_db)):
 
 
 @router.get("/projects/{pid}")
-def get_project(pid: int, db: Session = Depends(get_db)):
+def get_project(pid: int, db: Session = Depends(get_db, scope="function")):
     return ser_project(db, project(db, pid), True)
 
 
@@ -240,7 +240,7 @@ class ProjectPatch(BaseModel):
 
 
 @router.patch("/projects/{pid}")
-def patch_project(pid: int, body: ProjectPatch, db: Session = Depends(get_db)):
+def patch_project(pid: int, body: ProjectPatch, db: Session = Depends(get_db, scope="function")):
     p = project(db, pid)
     if body.title:
         p.title = body.title.strip()
@@ -290,7 +290,7 @@ def _clean_audio(db: Session, a: dict) -> dict:
 
 
 @router.delete("/projects/{pid}")
-def delete_project(pid: int, request: Request, db: Session = Depends(get_db)):
+def delete_project(pid: int, request: Request, db: Session = Depends(get_db, scope="function")):
     p = project(db, pid)
     if working(db, p):
         raise HTTPException(409, "Wait for the current work to finish first")
@@ -299,7 +299,7 @@ def delete_project(pid: int, request: Request, db: Session = Depends(get_db)):
 
 
 @router.post("/projects/{pid}/duplicate")
-def duplicate_project(pid: int, request: Request, db: Session = Depends(get_db)):
+def duplicate_project(pid: int, request: Request, db: Session = Depends(get_db, scope="function")):
     return ser_project(db, service.duplicate(db, project(db, pid), actor(request)), True)
 
 
@@ -311,7 +311,7 @@ class BriefIn(BaseModel):
 
 
 @router.post("/projects/{pid}/brief")
-def rewrite_brief(pid: int, body: BriefIn, request: Request, db: Session = Depends(get_db)):
+def rewrite_brief(pid: int, body: BriefIn, request: Request, db: Session = Depends(get_db, scope="function")):
     p = project(db, pid)
     if body.format and body.format != p.format:
         if service.scenes_of(db, pid):
@@ -321,7 +321,7 @@ def rewrite_brief(pid: int, body: BriefIn, request: Request, db: Session = Depen
 
 
 @router.post("/projects/{pid}/brief/approve")
-def approve_brief(pid: int, request: Request, db: Session = Depends(get_db)):
+def approve_brief(pid: int, request: Request, db: Session = Depends(get_db, scope="function")):
     p = project(db, pid)
     if not p.brief.get("fields"):
         raise HTTPException(409, "There is no brief to approve yet")
@@ -339,7 +339,7 @@ def approve_brief(pid: int, request: Request, db: Session = Depends(get_db)):
 
 
 @router.post("/projects/{pid}/research")
-def run_research(pid: int, request: Request, db: Session = Depends(get_db)):
+def run_research(pid: int, request: Request, db: Session = Depends(get_db, scope="function")):
     return start(db, project(db, pid), request, "studio_research", "research")
 
 
@@ -356,7 +356,7 @@ class ResearchPatch(BaseModel):
 
 
 @router.patch("/projects/{pid}/research")
-def patch_research(pid: int, body: ResearchPatch, request: Request, db: Session = Depends(get_db)):
+def patch_research(pid: int, body: ResearchPatch, request: Request, db: Session = Depends(get_db, scope="function")):
     """Choose facts, add your own with a source, then approve. Nothing factual is written before this."""
     p = project(db, pid)
     r = dict(p.research or {})
@@ -385,7 +385,7 @@ class FeedbackIn(BaseModel):
 
 
 @router.post("/projects/{pid}/story")
-def write_story(pid: int, body: FeedbackIn, request: Request, db: Session = Depends(get_db)):
+def write_story(pid: int, body: FeedbackIn, request: Request, db: Session = Depends(get_db, scope="function")):
     p = project(db, pid)
     if p.format in ("image", "package"):
         raise HTTPException(400, "This format has no storyboard")
@@ -442,7 +442,7 @@ def apply_scene(db: Session, p: StudioProject, s: StudioScene, body: SceneIn) ->
 
 
 @router.post("/projects/{pid}/scenes")
-def add_scene(pid: int, body: SceneIn, after: int | None = None, db: Session = Depends(get_db)):
+def add_scene(pid: int, body: SceneIn, after: int | None = None, db: Session = Depends(get_db, scope="function")):
     """`after` is a scene id; without it the scene goes last."""
     p, rows = project(db, pid), service.scenes_of(db, pid)
     if len(rows) >= 30:
@@ -459,7 +459,7 @@ def add_scene(pid: int, body: SceneIn, after: int | None = None, db: Session = D
 
 
 @router.patch("/scenes/{sid}")
-def patch_scene(sid: int, body: SceneIn, db: Session = Depends(get_db)):
+def patch_scene(sid: int, body: SceneIn, db: Session = Depends(get_db, scope="function")):
     s = scene_of(db, sid)
     apply_scene(db, project(db, s.project_id), s, body)
     db.flush()
@@ -467,7 +467,7 @@ def patch_scene(sid: int, body: SceneIn, db: Session = Depends(get_db)):
 
 
 @router.delete("/scenes/{sid}")
-def delete_scene(sid: int, request: Request, db: Session = Depends(get_db)):
+def delete_scene(sid: int, request: Request, db: Session = Depends(get_db, scope="function")):
     s = scene_of(db, sid)
     p = project(db, s.project_id)
     service.snapshot(db, p, f"Before deleting scene {s.position + 1}", actor(request))
@@ -485,7 +485,7 @@ class OrderIn(BaseModel):
 
 
 @router.put("/projects/{pid}/order")
-def reorder(pid: int, body: OrderIn, db: Session = Depends(get_db)):
+def reorder(pid: int, body: OrderIn, db: Session = Depends(get_db, scope="function")):
     p, rows = project(db, pid), {s.id: s for s in service.scenes_of(db, pid)}
     if sorted(body.ids) != sorted(rows):
         raise HTTPException(400, "Send every scene once")
@@ -497,7 +497,7 @@ def reorder(pid: int, body: OrderIn, db: Session = Depends(get_db)):
 
 
 @router.post("/scenes/{sid}/rewrite")
-def rewrite_scene(sid: int, body: FeedbackIn, request: Request, db: Session = Depends(get_db)):
+def rewrite_scene(sid: int, body: FeedbackIn, request: Request, db: Session = Depends(get_db, scope="function")):
     s = scene_of(db, sid)
     return start(db, project(db, s.project_id), request, "studio_scene", "scene_rewrite", scene_id=sid, instruction=body.feedback)
 
@@ -519,7 +519,7 @@ def _targets(db: Session, p: StudioProject, body: MediaIn) -> list[StudioScene]:
 
 
 @router.post("/projects/{pid}/estimate")
-def estimate(pid: int, body: MediaIn, db: Session = Depends(get_db)):
+def estimate(pid: int, body: MediaIn, db: Session = Depends(get_db, scope="function")):
     """What a generation would cost at list price. Shown before anything expensive starts."""
     p = project(db, pid)
     rows = _targets(db, p, body)
@@ -536,7 +536,7 @@ def estimate(pid: int, body: MediaIn, db: Session = Depends(get_db)):
 
 
 @router.post("/projects/{pid}/media")
-def make_media(pid: int, body: MediaIn, request: Request, db: Session = Depends(get_db)):
+def make_media(pid: int, body: MediaIn, request: Request, db: Session = Depends(get_db, scope="function")):
     p = project(db, pid)
     if not _targets(db, p, body):
         raise HTTPException(409, "Nothing left to make. Choose a scene to make it again.")
@@ -548,7 +548,7 @@ def make_media(pid: int, body: MediaIn, request: Request, db: Session = Depends(
 
 
 @router.post("/projects/{pid}/render")
-def make_render(pid: int, request: Request, db: Session = Depends(get_db)):
+def make_render(pid: int, request: Request, db: Session = Depends(get_db, scope="function")):
     p = project(db, pid)
     lacking = [str(s.position + 1) for s in service.scenes_of(db, pid) if not s.image_id and not s.clip_id]
     if lacking or not service.scenes_of(db, pid):
@@ -559,7 +559,7 @@ def make_render(pid: int, request: Request, db: Session = Depends(get_db)):
 # ------------------------------------------------------------------ uploads and archive
 @router.post("/uploads")
 def upload(request: Request, file: UploadFile = File(...), role: Literal["reference", "logo", "scene_image", "scene_clip", "scene_voice", "narration", "script"] = Form("reference"), rights: bool = Form(False), project_id: int | None = Form(None),
-           scene_id: int | None = Form(None), db: Session = Depends(get_db)):
+           scene_id: int | None = Form(None), db: Session = Depends(get_db, scope="function")):
     if not rights:
         raise HTTPException(400, "Confirm that you own this file or may use it")
     if project_id:
@@ -604,7 +604,7 @@ class ArchiveIn(BaseModel):
 
 
 @router.post("/archive")
-def use_archive(body: ArchiveIn, request: Request, db: Session = Depends(get_db)):
+def use_archive(body: ArchiveIn, request: Request, db: Session = Depends(get_db, scope="function")):
     try:
         img, row = archive.fetch(body.page_id)
     except SourceError as e:
@@ -619,7 +619,7 @@ def use_archive(body: ArchiveIn, request: Request, db: Session = Depends(get_db)
 
 @router.get("/media")
 def list_media(kind: Literal["image", "video", "audio", "document", "render", "export"] | None = None, project_id: int | None = None, scene_id: int | None = None, loose: bool = False, page: int = Query(1, ge=1), page_size: int = Query(24, ge=1, le=100),
-               db: Session = Depends(get_db)):
+               db: Session = Depends(get_db, scope="function")):
     """The media library, including earlier generations of a scene."""
     M = StudioMedia
     stmt = select(M)
@@ -632,7 +632,7 @@ def list_media(kind: Literal["image", "video", "audio", "document", "render", "e
 
 
 @router.delete("/media/{mid}")
-def delete_media(mid: int, request: Request, db: Session = Depends(get_db)):
+def delete_media(mid: int, request: Request, db: Session = Depends(get_db, scope="function")):
     m = need(db.get(StudioMedia, mid), "File")
     if files.in_use(db, mid):
         raise HTTPException(409, "This file is used in a project, a brand or a saved version")
@@ -642,7 +642,7 @@ def delete_media(mid: int, request: Request, db: Session = Depends(get_db)):
 
 
 @router.post("/media/{mid}/transcribe")
-def transcribe(mid: int, request: Request, db: Session = Depends(get_db)):
+def transcribe(mid: int, request: Request, db: Session = Depends(get_db, scope="function")):
     m = need(db.get(StudioMedia, mid), "File")
     if m.kind not in ("audio", "video"):
         raise HTTPException(400, "Choose an audio or video file")
@@ -674,7 +674,7 @@ class PreviewIn(BaseModel):
 
 
 @router.post("/voices/preview")
-def preview_voice(body: PreviewIn, request: Request, db: Session = Depends(get_db)):
+def preview_voice(body: PreviewIn, request: Request, db: Session = Depends(get_db, scope="function")):
     if body.language not in catalog.LANGUAGES or body.emotion not in catalog.EMOTIONS:
         raise HTTPException(400, "Unknown language or emotion")
     _limit(db, actor(request))
@@ -701,7 +701,7 @@ class ImageIn(BaseModel):
 
 
 @router.post("/images")
-def create_images(body: ImageIn, request: Request, db: Session = Depends(get_db)):
+def create_images(body: ImageIn, request: Request, db: Session = Depends(get_db, scope="function")):
     """Pictures straight from a request. No script, storyboard or project needed."""
     if body.style not in catalog.STYLES or body.aspect not in catalog.ASPECTS or body.resolution not in catalog.RESOLUTIONS:
         raise HTTPException(400, "Unknown style, shape or resolution")
@@ -730,7 +730,7 @@ class ImproveIn(BaseModel):
 
 
 @router.post("/images/improve")
-def improve_prompt(body: ImproveIn, request: Request, db: Session = Depends(get_db)):
+def improve_prompt(body: ImproveIn, request: Request, db: Session = Depends(get_db, scope="function")):
     if body.language not in catalog.LANGUAGES:
         raise HTTPException(400, "Unknown language")
     _limit(db, actor(request))
@@ -759,7 +759,7 @@ class ComposeIn(BaseModel):
 
 
 @router.post("/media/{mid}/compose")
-def compose(mid: int, body: ComposeIn, request: Request, db: Session = Depends(get_db)):
+def compose(mid: int, body: ComposeIn, request: Request, db: Session = Depends(get_db, scope="function")):
     """Add exact text and a logo. With save=false it returns a preview picture only."""
     m = need(db.get(StudioMedia, mid), "Picture")
     if m.kind != "image":
@@ -778,7 +778,7 @@ def compose(mid: int, body: ComposeIn, request: Request, db: Session = Depends(g
 
 
 @router.post("/media/{mid}/enlarge")
-def enlarge(mid: int, request: Request, db: Session = Depends(get_db)):
+def enlarge(mid: int, request: Request, db: Session = Depends(get_db, scope="function")):
     """Doubles the size with a sharp resize. It adds no new detail; the connected providers offer no AI upscaler."""
     m = need(db.get(StudioMedia, mid), "Picture")
     if m.kind != "image" or max(m.width, m.height) * 2 > 8192:
@@ -794,7 +794,7 @@ class MoveIn(BaseModel):
 
 
 @router.post("/media/{mid}/save-to-project")
-def save_to_project(mid: int, body: MoveIn, request: Request, db: Session = Depends(get_db)):
+def save_to_project(mid: int, body: MoveIn, request: Request, db: Session = Depends(get_db, scope="function")):
     m = need(db.get(StudioMedia, mid), "Picture")
     if body.project_id:
         p = project(db, body.project_id)
@@ -811,7 +811,7 @@ def save_to_project(mid: int, body: MoveIn, request: Request, db: Session = Depe
 
 # ------------------------------------------------------------------ versions, export, publishing
 @router.get("/projects/{pid}/versions")
-def versions(pid: int, db: Session = Depends(get_db)):
+def versions(pid: int, db: Session = Depends(get_db, scope="function")):
     project(db, pid)
     return [{"id": v.id, "label": v.label, "scenes": len(v.snapshot.get("scenes", [])), "created_by": v.created_by, "created_at": iso(v.created_at)}
             for v in db.scalars(select(StudioVersion).where(StudioVersion.project_id == pid).order_by(StudioVersion.id.desc())).all()]
@@ -822,12 +822,12 @@ class VersionIn(BaseModel):
 
 
 @router.post("/projects/{pid}/versions")
-def save_version(pid: int, body: VersionIn, request: Request, db: Session = Depends(get_db)):
+def save_version(pid: int, body: VersionIn, request: Request, db: Session = Depends(get_db, scope="function")):
     return {"id": service.snapshot(db, project(db, pid), body.label, actor(request)).id}
 
 
 @router.post("/projects/{pid}/versions/{vid}/restore")
-def restore_version(pid: int, vid: int, request: Request, db: Session = Depends(get_db)):
+def restore_version(pid: int, vid: int, request: Request, db: Session = Depends(get_db, scope="function")):
     p, v = project(db, pid), need(db.get(StudioVersion, vid), "Version")
     if v.project_id != pid:
         raise HTTPException(404, "Version not found")
@@ -838,7 +838,7 @@ def restore_version(pid: int, vid: int, request: Request, db: Session = Depends(
 
 
 @router.get("/projects/{pid}/subtitles")
-def subtitles(pid: int, db: Session = Depends(get_db)):
+def subtitles(pid: int, db: Session = Depends(get_db, scope="function")):
     p = project(db, pid)
     m = db.get(StudioMedia, p.render_id) if p.render_id else None
     if m is None or not m.meta.get("srt"):
@@ -852,7 +852,7 @@ class SendIn(BaseModel):
 
 
 @router.post("/projects/{pid}/send")
-def send(pid: int, body: SendIn, request: Request, db: Session = Depends(get_db)):
+def send(pid: int, body: SendIn, request: Request, db: Session = Depends(get_db, scope="function")):
     """To the approval queue. After approval it can be scheduled or published to Instagram as usual."""
     p = project(db, pid)
     try:
@@ -880,7 +880,7 @@ def ser_brand(db: Session, b: BrandProfile) -> dict:
 
 
 @router.get("/brands")
-def brands(db: Session = Depends(get_db)):
+def brands(db: Session = Depends(get_db, scope="function")):
     return [ser_brand(db, b) for b in db.scalars(select(BrandProfile).order_by(BrandProfile.name)).all()]
 
 
@@ -900,17 +900,17 @@ def _set_brand(db: Session, b: BrandProfile, body: BrandIn) -> dict:
 
 
 @router.post("/brands")
-def add_brand(body: BrandIn, db: Session = Depends(get_db)):
+def add_brand(body: BrandIn, db: Session = Depends(get_db, scope="function")):
     return _set_brand(db, BrandProfile(name=body.name), body)
 
 
 @router.put("/brands/{bid}")
-def edit_brand(bid: int, body: BrandIn, db: Session = Depends(get_db)):
+def edit_brand(bid: int, body: BrandIn, db: Session = Depends(get_db, scope="function")):
     return _set_brand(db, need(db.get(BrandProfile, bid), "Brand"), body)
 
 
 @router.delete("/brands/{bid}")
-def delete_brand(bid: int, request: Request, db: Session = Depends(get_db)):
+def delete_brand(bid: int, request: Request, db: Session = Depends(get_db, scope="function")):
     b = need(db.get(BrandProfile, bid), "Brand")
     for p in db.scalars(select(StudioProject).where(StudioProject.brand_id == bid)).all():
         p.brand_id = None
@@ -921,14 +921,14 @@ def delete_brand(bid: int, request: Request, db: Session = Depends(get_db)):
 
 # ------------------------------------------------------------------ providers and usage
 @router.get("/usage")
-def read_usage(db: Session = Depends(get_db)):
+def read_usage(db: Session = Depends(get_db, scope="function")):
     s = provider_status()
     return {**usage.summary(db), "providers": engines(), "warnings": s["warnings"], "prices": {"image_usd": usage.image_price(), "clip_second_usd": round((usage.clip_price(10) - usage.CLIP_IMAGE_FEE) / 10, 3) if usage.clip_price(10) else None,
                                                                                          "voice_1000_characters_usd": usage.voice_price(1000)}}
 
 
 @router.post("/health/{kind}")
-def health(kind: Literal["text", "image", "video", "voice"], request: Request, db: Session = Depends(get_db)):
+def health(kind: Literal["text", "image", "video", "voice"], request: Request, db: Session = Depends(get_db, scope="function")):
     """Real checks. Text and image make one small paid call; voice only lists voices."""
     manager(request)
     _limit(db, actor(request))
@@ -950,7 +950,7 @@ def health(kind: Literal["text", "image", "video", "voice"], request: Request, d
 
 
 @router.get("/jobs/{jid}")
-def job(jid: int, db: Session = Depends(get_db)):
+def job(jid: int, db: Session = Depends(get_db, scope="function")):
     j = need(db.get(Job, jid), "Job")
     if not j.kind.startswith("studio_"):
         raise HTTPException(404, "Job not found")

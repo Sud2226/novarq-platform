@@ -26,7 +26,7 @@ oauth_router = APIRouter(prefix="/api", tags=["oauth"])  # no studio auth: Meta 
 
 
 @router.get("/instagram/accounts")
-def accounts(db: Session = Depends(get_db)):
+def accounts(db: Session = Depends(get_db, scope="function")):
     cfg = resolve(db)
     return {"configured": cfg.ready, "source": cfg.source, "redirect_uri": cfg.redirect_uri, "scopes": cfg.scopes,
             "default_account_id": (igsvc.default_account(db).id if igsvc.default_account(db) else None),
@@ -35,7 +35,7 @@ def accounts(db: Session = Depends(get_db)):
 
 
 @router.get("/instagram/connect")
-def connect(account_id: int | None = None, db: Session = Depends(get_db)):
+def connect(account_id: int | None = None, db: Session = Depends(get_db, scope="function")):
     """Start Unified Login (Facebook Login for Business). `account_id` = reauthorize that account."""
     cfg = resolve(db)
     if cfg.secret_error:
@@ -59,7 +59,7 @@ SETTINGS_PATH = "/settings/integrations/instagram"
 @oauth_router.get("/instagram/callback")
 def callback(code: str | None = None, state: str | None = None, error: str | None = None,
              error_description: str | None = None, error_code: str | None = None, error_message: str | None = None,
-             db: Session = Depends(get_db)):
+             db: Session = Depends(get_db, scope="function")):
     cfg = resolve(db)
     web = web_base(cfg)
 
@@ -138,14 +138,14 @@ def disconnect_account(db: Session, a: InstagramAccount) -> None:
 
 
 @router.delete("/instagram/accounts/{account_id}")
-def disconnect(account_id: int, db: Session = Depends(get_db)):
+def disconnect(account_id: int, db: Session = Depends(get_db, scope="function")):
     a = db.get(InstagramAccount, account_id) or _404()
     disconnect_account(db, a)
     return ser_acct(a)
 
 
 @router.get("/instagram/accounts/{account_id}/limit")
-def limit(account_id: int, db: Session = Depends(get_db)):
+def limit(account_id: int, db: Session = Depends(get_db, scope="function")):
     a = db.get(InstagramAccount, account_id) or _404()
     if not a.active:
         raise HTTPException(409, "Account disconnected")
@@ -158,7 +158,7 @@ def limit(account_id: int, db: Session = Depends(get_db)):
 
 # ------------------------------------------------------------------ publish jobs
 @router.get("/publish-jobs")
-def list_jobs(status: str | None = None, db: Session = Depends(get_db)):
+def list_jobs(status: str | None = None, db: Session = Depends(get_db, scope="function")):
     q = select(PublishJob).order_by(PublishJob.scheduled_at.desc()).limit(300)
     if status:
         q = q.where(PublishJob.status.in_(status.split(",")))
@@ -166,7 +166,7 @@ def list_jobs(status: str | None = None, db: Session = Depends(get_db)):
 
 
 @router.post("/publish-jobs/{job_id}/retry")
-def retry(job_id: int, db: Session = Depends(get_db)):
+def retry(job_id: int, db: Session = Depends(get_db, scope="function")):
     pj = db.get(PublishJob, job_id) or _404()
     if pj.status not in (PublishStatus.failed.value, PublishStatus.retry_wait.value):
         raise HTTPException(409, f"Job is {pj.status}")
@@ -183,7 +183,7 @@ def retry(job_id: int, db: Session = Depends(get_db)):
 
 
 @router.post("/publish-jobs/{job_id}/cancel")
-def cancel(job_id: int, db: Session = Depends(get_db)):
+def cancel(job_id: int, db: Session = Depends(get_db, scope="function")):
     pj = db.get(PublishJob, job_id) or _404()
     if pj.status not in (PublishStatus.scheduled.value, PublishStatus.retry_wait.value, PublishStatus.failed.value):
         raise HTTPException(409, f"Can't cancel a job that is {pj.status}")
@@ -197,7 +197,7 @@ def cancel(job_id: int, db: Session = Depends(get_db)):
 
 # ------------------------------------------------------------------ calendar + weekly slots
 @router.get("/calendar")
-def calendar(month: str | None = None, db: Session = Depends(get_db)):
+def calendar(month: str | None = None, db: Session = Depends(get_db, scope="function")):
     pol = scheduler.policy(db)
     zone = ZoneInfo(pol.timezone)
     today = datetime.now(zone).date()
@@ -231,7 +231,7 @@ def _slot(sl: ScheduleSlot, db: Session) -> dict:
 
 
 @router.get("/slots")
-def list_slots(db: Session = Depends(get_db)):
+def list_slots(db: Session = Depends(get_db, scope="function")):
     return [_slot(s, db) for s in db.scalars(select(ScheduleSlot).order_by(ScheduleSlot.weekday, ScheduleSlot.time_local)).all()]
 
 
@@ -244,7 +244,7 @@ class SlotIn(BaseModel):
 
 
 @router.post("/slots")
-def create_slot(body: SlotIn, db: Session = Depends(get_db)):
+def create_slot(body: SlotIn, db: Session = Depends(get_db, scope="function")):
     sl = ScheduleSlot(**body.model_dump())
     db.add(sl)
     db.flush()
@@ -260,7 +260,7 @@ class SlotPatch(BaseModel):
 
 
 @router.patch("/slots/{slot_id}")
-def patch_slot(slot_id: int, body: SlotPatch, db: Session = Depends(get_db)):
+def patch_slot(slot_id: int, body: SlotPatch, db: Session = Depends(get_db, scope="function")):
     sl = db.get(ScheduleSlot, slot_id) or _404()
     for k, v in body.model_dump(exclude_unset=True).items():
         setattr(sl, k, v)
@@ -268,7 +268,7 @@ def patch_slot(slot_id: int, body: SlotPatch, db: Session = Depends(get_db)):
 
 
 @router.delete("/slots/{slot_id}")
-def delete_slot(slot_id: int, db: Session = Depends(get_db)):
+def delete_slot(slot_id: int, db: Session = Depends(get_db, scope="function")):
     sl = db.get(ScheduleSlot, slot_id) or _404()
     db.delete(sl)
     return {"deleted": slot_id}

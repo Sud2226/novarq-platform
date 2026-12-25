@@ -14,19 +14,20 @@ export default function ReelStudio() {
   const r = reel.data;
   if (!r) return <><ErrorBox error={reel.error} />{!reel.error && <p className="muted">Loading…</p>}</>;
   const generating = r.status === "generating";
+  const studio = r.render_meta?.studio_project; // made in the universal studio: edited there, approved and published here
   return (
     <>
       <PageHead
-        title={(r.title || r.episode.title).toUpperCase()}
-        sub={`${r.series.code} · ${r.series.title} · Part ${r.episode.number} · reel #${r.id}`}
+        title={r.title || r.episode.title}
+        sub={studio ? "Made in the studio" : `${r.series.code} · ${r.series.title} · Part ${r.episode.number} · reel #${r.id}`}
         actions={<>
           <Badge value={r.status} />
-          <RerunMenu id={r.id} disabled={generating || r.status === "published"} onDone={reel.reload} />
+          {studio ? <Link className="btn" href={`/projects/${studio}`}>Open the project</Link> : <RerunMenu id={r.id} disabled={generating || r.status === "published"} onDone={reel.reload} />}
         </>}
       />
       <ErrorBox error={reel.error} />
       {r.error && <div className="alert bad"><b>Generation failed</b><pre>{r.error}</pre></div>}
-      <Card title="Production pipeline">
+      {!studio && <Card title="Production pipeline">
         <div className="stages">
           {STAGES.map((s) => {
             const st = r.stages?.[s] ?? {};
@@ -42,7 +43,7 @@ export default function ReelStudio() {
             );
           })}
         </div>
-      </Card>
+      </Card>}
       <div className="studio">
         <div>
           <Card title="Preview">
@@ -67,7 +68,7 @@ export default function ReelStudio() {
           <SchedulePanel r={r} onDone={reel.reload} />
         </div>
         <div>
-          <ScriptEditor r={r} onDone={reel.reload} />
+          {!studio && <><ScriptEditor r={r} onDone={reel.reload} />
           <Card title="Storyboard">
             {!r.storyboard?.scenes?.length ? <Empty>Storyboard appears after the script stage.</Empty> :
               r.storyboard.scenes.map((sc: any) => (
@@ -93,7 +94,7 @@ export default function ReelStudio() {
                 <div className="small">{f.sources.map((s: any) => <a key={s.url} href={s.url} target="_blank" rel="noreferrer" style={{ marginRight: 10 }}>↗ {s.publisher || s.url}</a>)}</div>
               </div>
             ))}
-          </Card>
+          </Card></>}
           <CaptionEditor r={r} onDone={reel.reload} />
           <Card title="Publishing history">
             {!r.publish_jobs?.length ? <Empty>Not scheduled yet.</Empty> : (

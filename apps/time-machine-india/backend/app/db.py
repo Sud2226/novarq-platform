@@ -77,7 +77,7 @@ def session_scope() -> Iterator[Session]:
 
 
 def get_db() -> Iterator[Session]:
-    """FastAPI dependency."""
+    """FastAPI dependency. Use with scope="function", so the save finishes before the answer is sent."""
     if _SessionLocal is None:
         init_engine()
     s = _SessionLocal()

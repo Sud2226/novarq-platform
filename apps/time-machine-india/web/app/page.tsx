@@ -1,72 +1,44 @@
 "use client";
 
 import Link from "next/link";
-import { useApi, fmtNum, fmtDate } from "@/lib/api";
-import { Badge, Card, Empty, ErrorBox, Kpi, PageHead } from "@/components/ui";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { useApi } from "@/lib/api";
+import { Card, Empty, ErrorBox } from "@/components/ui";
+import { EXAMPLES, FormatCards, ProjectTiles, useOptions } from "@/components/studio";
 
-export default function Dashboard() {
-  const { data, error } = useApi("/api/dashboard", { poll: 8000 });
-  const { data: prov } = useApi("/api/system/providers");
-  const k = data?.kpis ?? {};
-  const p = data?.performance ?? {};
-  const t = p.totals ?? {};
-  const perf = (v: number | undefined) => (p.has_data ? fmtNum(v) : "—");
+export default function Home() {
+  const router = useRouter();
+  const [idea, setIdea] = useState("");
+  const [format, setFormat] = useState("reel");
+  const { data, error } = useApi("/api/studio/projects?page_size=8");
+  const o = useOptions();
+  const pending = useApi<any[]>("/api/reels?status=pending_approval").data?.length ?? 0;
+  const off = o ? (["text", "image", "voice"] as const).filter((k) => !o.providers[k].ready) : [];
+  const start = () => { sessionStorage.setItem("tm_idea", idea); router.push(`/create?format=${format}`); };
   return (
     <>
-      <PageHead
-        title="DASHBOARD"
-        sub="Recreate India's 2000–2017 memories, one reel at a time."
-        actions={<Link className="btn primary" href="/series">Generate a reel</Link>}
-      />
+      <section className="home-hero">
+        <h1>Turn Your Ideas Into Extraordinary Content With AI.</h1>
+        <p>Describe your idea. Build your story. Create professional videos and images with AI.</p>
+      </section>
       <ErrorBox error={error} />
-      {prov?.warnings?.length > 0 && (
-        <div className="alert warn">
-          <b>Setup status</b>
-          <ul>
-            {prov.warnings.map((w: string) => (
-              <li key={w}>{w}</li>
-            ))}
-          </ul>
-          <p className="small muted">Details in <Link href="/settings">Settings</Link>.</p>
-        </div>
-      )}
-      <div className="kpis">
-        <Kpi label="Total reels generated" value={fmtNum(k.total_reels)} />
-        <Kpi label="Pending approvals" value={fmtNum(k.pending_approvals)} />
-        <Kpi label="Scheduled reels" value={fmtNum(k.scheduled)} />
-        <Kpi label="Published reels" value={fmtNum(k.published)} />
-        <Kpi label="Failed publishing jobs" value={fmtNum(k.failed_publishing)} />
-        <Kpi label="Verified facts" value={fmtNum(k.verified_facts)} hint={`${fmtNum(k.candidate_facts)} awaiting verification`} />
-      </div>
-      <Card title="Instagram performance">
-        {!p.has_data && (
-          <p className="muted small" style={{ marginTop: 0 }}>
-            These numbers come only from the Instagram Insights API. They stay blank until a reel is published and insights are refreshed.
-          </p>
-        )}
-        <div className="kpis" style={{ marginBottom: 0 }}>
-          <Kpi label="Total views" value={perf(t.views)} />
-          <Kpi label="Engagement rate" value={p.has_data && p.engagement_rate_pct != null ? `${p.engagement_rate_pct}%` : "—"} hint="(likes+comments+shares+saves) ÷ reach" />
-          <Kpi label="Shares" value={perf(t.shares)} />
-          <Kpi label="Saves" value={perf(t.saved)} />
-          <Kpi label="Follower growth" value={p.follower_growth != null ? (p.follower_growth >= 0 ? "+" : "") + fmtNum(p.follower_growth) : "—"} hint={p.followers != null ? `${fmtNum(p.followers)} followers` : undefined} />
-        </div>
-      </Card>
-      <Card title="Recent reels" actions={<Link href="/approvals" className="btn sm">Approval queue →</Link>}>
-        {!data?.recent_reels?.length ? (
-          <Empty>No reels yet. Open <Link href="/series">Series &amp; Episodes</Link> and generate the first one.</Empty>
-        ) : (
-          <div className="reels-grid">
-            {data.recent_reels.map((r: any) => (
-              <Link key={r.id} href={`/reels/${r.id}`} className="reel-tile">
-                {r.cover_url ? <img className="thumb" src={r.cover_url} alt="" /> : <div className="thumb" />}
-                <div className="row gap"><Badge value={r.status} /><span className="muted small">{r.series.code} · E{r.episode.number}</span></div>
-                <div className="t">{r.title || r.episode.title}</div>
-                <div className="muted small">{fmtDate(r.updated_at)}</div>
-              </Link>
-            ))}
+      <form onSubmit={(e) => { e.preventDefault(); start(); }}>
+        <div className="prompt">
+          <label htmlFor="idea">What would you like to create today?</label>
+          <textarea id="idea" value={idea} maxLength={4000} placeholder={EXAMPLES[0]} onChange={(e) => setIdea(e.target.value)} />
+          <div className="prompt-foot">
+            <span className="small muted">Any subject, in any language</span>
+            <button className="btn primary" disabled={idea.trim().length < 3}>Start Creating</button>
           </div>
-        )}
+        </div>
+        <div className="chips" style={{ marginTop: 12 }}>{EXAMPLES.map((x) => <button type="button" className="chip" key={x} onClick={() => setIdea(x)}>{x}</button>)}</div>
+        <FormatCards value={format} onChange={setFormat} />
+      </form>
+      {off.length > 0 && <div className="alert warn">Not connected yet: {off.map((k) => ({ text: "writing", image: "pictures", voice: "voice" })[k]).join(", ")}. <Link href="/settings/ai">See what to add</Link></div>}
+      {pending > 0 && <div className="alert info">{pending} {pending === 1 ? "video is" : "videos are"} waiting for approval. <Link href="/approvals">Review now</Link></div>}
+      <Card title="Recent projects" actions={<Link className="btn sm" href="/projects">All projects</Link>}>
+        {data && !data.items.length ? <Empty>Your projects will appear here. Start with an idea above{o?.samples?.length ? <>, or <Link href="/projects">open a sample</Link></> : ""}.</Empty> : <ProjectTiles items={data?.items ?? []} />}
       </Card>
     </>
   );

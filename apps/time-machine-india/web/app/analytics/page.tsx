@@ -12,7 +12,7 @@ export default function Analytics() {
   const v = (n?: number) => (d?.has_data ? fmtNum(n) : "—");
   return (
     <>
-      <PageHead title="ANALYTICS" sub="Real numbers from the Instagram Insights API only — nothing here is estimated."
+      <PageHead title="Analytics" sub="Real numbers from the Instagram Insights API only — nothing here is estimated."
         actions={<ActionButton kind="primary" onClick={async () => { await api("/api/analytics/refresh", { method: "POST" }); setTimeout(() => { s.reload(); w.reload(); }, 4000); }}>Refresh insights</ActionButton>} />
       <ErrorBox error={s.error} />
       <div className="kpis">

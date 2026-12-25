@@ -127,7 +127,7 @@ class DiscoverIn(BaseModel):
 
 
 @router.post("/discover")
-def discover(body: DiscoverIn, request: Request, db: Session = Depends(get_db)):
+def discover(body: DiscoverIn, request: Request, db: Session = Depends(get_db, scope="function")):
     """Start a research run now. Sources read recently are skipped unless `force` is set."""
     unknown = set(body.sources or []) - set(registry())
     if unknown:
@@ -142,7 +142,7 @@ def discover(body: DiscoverIn, request: Request, db: Session = Depends(get_db)):
 
 
 @router.get("/jobs/{job_id}")
-def job(job_id: int, db: Session = Depends(get_db)):
+def job(job_id: int, db: Session = Depends(get_db, scope="function")):
     j = need(db.get(Job, job_id), "Job")
     if not j.kind.startswith("trends_"):
         raise HTTPException(404, "Job not found")
@@ -152,7 +152,7 @@ def job(job_id: int, db: Session = Depends(get_db)):
 @router.get("/topics")
 def topics(view: Literal["top", "nostalgia", "india", "maharashtra", "mumbai", "regional", "search", "videos", "anniversaries", "instagram", "all"] = "top", category: str | None = None, q: str | None = None,
            days: int = Query(7, ge=1, le=180), sort: Literal["score", "new", "recent"] = "score", include_sensitive: bool = False, status: Literal["active", "dismissed"] = "active",
-           page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100), db: Session = Depends(get_db)):
+           page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100), db: Session = Depends(get_db, scope="function")):
     T = TrendingTopic
     stmt = select(T).where(T.status == status, T.last_seen >= now() - timedelta(days=days))
     seen_in = lambda *geos: T.id.in_(select(TrendSource.topic_id).where(TrendSource.geo.in_(geos)))  # noqa: E731
@@ -179,7 +179,7 @@ class TopicIn(BaseModel):
 
 
 @router.post("/topics")
-def add_topic(body: TopicIn, request: Request, db: Session = Depends(get_db)):
+def add_topic(body: TopicIn, request: Request, db: Session = Depends(get_db, scope="function")):
     """Add a subject by hand."""
     t = collect.upsert(db, Signal(title=body.title.strip(), source="manual", external_id=taxonomy.normalise(body.title), kind="manual", publisher=actor(request), evidence_title="Added by hand"))
     t.status = "active"
@@ -189,7 +189,7 @@ def add_topic(body: TopicIn, request: Request, db: Session = Depends(get_db)):
 
 
 @router.get("/topics/{topic_id}")
-def topic(topic_id: int, db: Session = Depends(get_db)):
+def topic(topic_id: int, db: Session = Depends(get_db, scope="function")):
     return ser_topic(db, need(db.get(TrendingTopic, topic_id), "Topic"), True)
 
 
@@ -201,7 +201,7 @@ class TopicPatch(BaseModel):
 
 
 @router.patch("/topics/{topic_id}")
-def patch_topic(topic_id: int, body: TopicPatch, request: Request, db: Session = Depends(get_db)):
+def patch_topic(topic_id: int, body: TopicPatch, request: Request, db: Session = Depends(get_db, scope="function")):
     t = need(db.get(TrendingTopic, topic_id), "Topic")
     if body.category is not None:
         if body.category not in taxonomy.CATEGORIES:
@@ -220,7 +220,7 @@ def patch_topic(topic_id: int, body: TopicPatch, request: Request, db: Session =
 
 
 @router.post("/topics/{topic_id}/score")
-def score_topic(topic_id: int, db: Session = Depends(get_db)):
+def score_topic(topic_id: int, db: Session = Depends(get_db, scope="function")):
     """Recalculate from stored measurements. The same inputs always give the same score."""
     t = need(db.get(TrendingTopic, topic_id), "Topic")
     s = collect.rescore(db, t)
@@ -235,7 +235,7 @@ def scoring_method():
 
 # ------------------------------------------------------------------ dashboard
 @router.get("/dashboard")
-def dashboard(db: Session = Depends(get_db)):
+def dashboard(db: Session = Depends(get_db, scope="function")):
     T, day = TrendingTopic, now() - timedelta(hours=24)
     base = select(func.count(T.id)).where(T.status == "active", T.kind != "video")
     recent = base.where(T.last_seen >= now() - timedelta(days=7))
@@ -250,7 +250,7 @@ def dashboard(db: Session = Depends(get_db)):
 
 # ------------------------------------------------------------------ ideas and content
 @router.get("/ideas")
-def list_ideas(status: Literal["new", "used", "dismissed"] = "new", page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100), db: Session = Depends(get_db)):
+def list_ideas(status: Literal["new", "used", "dismissed"] = "new", page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100), db: Session = Depends(get_db, scope="function")):
     stmt = select(ContentIdea).join(TrendingTopic, TrendingTopic.id == ContentIdea.topic_id).where(ContentIdea.status == status, TrendingTopic.status == "active", TrendingTopic.sensitive_reason == "")
     return page_of(db, stmt.order_by(TrendingTopic.rank_score.desc(), ContentIdea.id.desc()), page, page_size, lambda i: ser_idea(db, i))
 
@@ -260,7 +260,7 @@ class StatusIn(BaseModel):
 
 
 @router.patch("/ideas/{idea_id}")
-def patch_idea(idea_id: int, body: StatusIn, request: Request, db: Session = Depends(get_db)):
+def patch_idea(idea_id: int, body: StatusIn, request: Request, db: Session = Depends(get_db, scope="function")):
     i = need(db.get(ContentIdea, idea_id), "Idea")
     i.status = body.status
     audit(db, actor(request), "idea_" + body.status, idea_id)
@@ -279,7 +279,7 @@ class GenerateIn(BaseModel):
 
 
 @router.post("/topics/{topic_id}/generate")
-def generate(topic_id: int, body: GenerateIn, request: Request, db: Session = Depends(get_db)):
+def generate(topic_id: int, body: GenerateIn, request: Request, db: Session = Depends(get_db, scope="function")):
     """Write drafts for a topic: one format or a complete package."""
     t = need(db.get(TrendingTopic, topic_id), "Topic")
     bad = [f for f in body.formats if f not in content.FORMATS]
@@ -296,7 +296,7 @@ def generate(topic_id: int, body: GenerateIn, request: Request, db: Session = De
 
 @router.get("/content")
 def list_content(status: Literal["draft", "approved", "archived"] | None = None, format: str | None = None, topic_id: int | None = None, page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100),
-                 db: Session = Depends(get_db)):
+                 db: Session = Depends(get_db, scope="function")):
     stmt = select(ContentItem).where(ContentItem.status == status if status else ContentItem.status != "archived")
     if format:
         stmt = stmt.where(ContentItem.format == format)
@@ -312,7 +312,7 @@ class ItemPatch(BaseModel):
 
 
 @router.patch("/content/{item_id}")
-def patch_content(item_id: int, body: ItemPatch, request: Request, db: Session = Depends(get_db)):
+def patch_content(item_id: int, body: ItemPatch, request: Request, db: Session = Depends(get_db, scope="function")):
     """Edit, approve or archive a draft. Editing an approved draft makes it a draft again."""
     i = need(db.get(ContentItem, item_id), "Draft")
     if body.body is not None:
@@ -337,7 +337,7 @@ def patch_content(item_id: int, body: ItemPatch, request: Request, db: Session =
 
 
 @router.post("/content/{item_id}/pictures")
-def pictures(item_id: int, request: Request, db: Session = Depends(get_db)):
+def pictures(item_id: int, request: Request, db: Session = Depends(get_db, scope="function")):
     i = need(db.get(ContentItem, item_id), "Draft")
     if i.format not in cards.SIZES:
         raise HTTPException(400, "Pictures can be made for carousels, single-image posts and stories")
@@ -348,7 +348,7 @@ def pictures(item_id: int, request: Request, db: Session = Depends(get_db)):
 
 # ------------------------------------------------------------------ facts and reels
 @router.post("/topics/{topic_id}/facts")
-def suggest_facts(topic_id: int, request: Request, db: Session = Depends(get_db)):
+def suggest_facts(topic_id: int, request: Request, db: Session = Depends(get_db, scope="function")):
     """Find facts in the topic's Wikipedia article. They still need a person to verify them."""
     need(db.get(TrendingTopic, topic_id), "Topic")
     if not ai.available():
@@ -365,7 +365,7 @@ class ReelIn(BaseModel):
 
 
 @router.post("/topics/{topic_id}/reel")
-def make_reel(topic_id: int, body: ReelIn, request: Request, db: Session = Depends(get_db)):
+def make_reel(topic_id: int, body: ReelIn, request: Request, db: Session = Depends(get_db, scope="function")):
     """Produce a reel through the studio's pipeline. Approval and scheduling work as for every other reel."""
     t = need(db.get(TrendingTopic, topic_id), "Topic")
     item = need(db.get(ContentItem, body.content_id), "Draft") if body.content_id else None
@@ -381,7 +381,7 @@ def make_reel(topic_id: int, body: ReelIn, request: Request, db: Session = Depen
 
 # ------------------------------------------------------------------ instagram, competitors
 @router.get("/instagram")
-def instagram_view(db: Session = Depends(get_db)):
+def instagram_view(db: Session = Depends(get_db, scope="function")):
     collect.ensure_defaults(db)
     tags = db.scalars(select(TrackedHashtag).order_by(TrackedHashtag.active.desc(), TrackedHashtag.tag)).all()
     related: dict[str, dict] = {}
@@ -401,7 +401,7 @@ class TagIn(BaseModel):
 
 
 @router.post("/hashtags")
-def add_tag(body: TagIn, request: Request, db: Session = Depends(get_db)):
+def add_tag(body: TagIn, request: Request, db: Session = Depends(get_db, scope="function")):
     tag = body.tag.strip().lstrip("#").lower()
     if not re.fullmatch(r"[\w\u0900-\u097F]+", tag):
         raise HTTPException(400, "A hashtag has letters, numbers and underscores only")
@@ -416,7 +416,7 @@ def add_tag(body: TagIn, request: Request, db: Session = Depends(get_db)):
 
 
 @router.delete("/hashtags/{tag_id}")
-def drop_tag(tag_id: int, request: Request, db: Session = Depends(get_db)):
+def drop_tag(tag_id: int, request: Request, db: Session = Depends(get_db, scope="function")):
     t = need(db.get(TrackedHashtag, tag_id), "Hashtag")
     t.active = False  # kept, because Meta's 7-day limit still counts it
     audit(db, actor(request), "hashtag_removed", t.tag)
@@ -424,7 +424,7 @@ def drop_tag(tag_id: int, request: Request, db: Session = Depends(get_db)):
 
 
 @router.get("/competitors")
-def list_competitors(db: Session = Depends(get_db)):
+def list_competitors(db: Session = Depends(get_db, scope="function")):
     return {"items": [competitors.analyse(db, p) for p in db.scalars(select(CompetitorProfile).order_by(CompetitorProfile.username)).all()], "gaps": competitors.gaps(db), "source": source_state(db, "instagram"),
             "note": "Public business and creator accounts only, through Meta's API. Likes and comments are public; reach, saves and shares belong to the account owner and aren't available."}
 
@@ -435,7 +435,7 @@ class CompetitorIn(BaseModel):
 
 
 @router.post("/competitors")
-def add_competitor(body: CompetitorIn, request: Request, db: Session = Depends(get_db)):
+def add_competitor(body: CompetitorIn, request: Request, db: Session = Depends(get_db, scope="function")):
     m = re.fullmatch(r"(?:https?://(?:www\.)?instagram\.com/)?@?([A-Za-z0-9._]{1,30})/?(?:\?.*)?", body.username.strip())
     if not m:
         raise HTTPException(400, "Enter an Instagram username, such as @example")
@@ -454,7 +454,7 @@ def add_competitor(body: CompetitorIn, request: Request, db: Session = Depends(g
 
 
 @router.post("/competitors/{pid}/refresh")
-def refresh_competitor(pid: int, db: Session = Depends(get_db)):
+def refresh_competitor(pid: int, db: Session = Depends(get_db, scope="function")):
     p = need(db.get(CompetitorProfile, pid), "Profile")
     if p.last_checked_at and now() - utc(p.last_checked_at) < timedelta(minutes=30) and not p.last_error:
         raise HTTPException(429, "Checked less than 30 minutes ago")
@@ -462,7 +462,7 @@ def refresh_competitor(pid: int, db: Session = Depends(get_db)):
 
 
 @router.delete("/competitors/{pid}")
-def drop_competitor(pid: int, request: Request, db: Session = Depends(get_db)):
+def drop_competitor(pid: int, request: Request, db: Session = Depends(get_db, scope="function")):
     p = need(db.get(CompetitorProfile, pid), "Profile")
     audit(db, manager(request), "competitor_removed", p.username)
     db.delete(p)
@@ -471,13 +471,13 @@ def drop_competitor(pid: int, request: Request, db: Session = Depends(get_db)):
 
 # ------------------------------------------------------------------ analytics
 @router.get("/analytics")
-def analytics(db: Session = Depends(get_db)):
+def analytics(db: Session = Depends(get_db, scope="function")):
     weekly = db.scalar(select(TrendReport).where(TrendReport.kind == "weekly").order_by(TrendReport.id.desc()).limit(1))
     return {**learning.summary(db), "last_weekly": iso(weekly.created_at) if weekly else None}
 
 
 @router.get("/history")
-def history(days: int = Query(30, ge=2, le=180), db: Session = Depends(get_db)):
+def history(days: int = Query(30, ge=2, le=180), db: Session = Depends(get_db, scope="function")):
     """Then and now for topics with at least two measurements. YouTube is left out: its policies don't allow growth figures."""
     since, series = now() - timedelta(days=days), {}
     for m in db.scalars(select(TrendMetric).where(TrendMetric.observed_at >= since, TrendMetric.source.notin_(["youtube", "news"])).order_by(TrendMetric.observed_at)).all():
@@ -506,7 +506,7 @@ def source_state(db: Session, key: str) -> dict:
 
 
 @router.get("/settings")
-def read_settings(db: Session = Depends(get_db)):
+def read_settings(db: Session = Depends(get_db, scope="function")):
     collect.ensure_defaults(db)
     s, cfg = settings_row(db), get_settings()
     return {"automation": s.automation, "automation_confirmed_at": iso(s.automation_confirmed_at), "confirm_text": CONFIRM, "auto_reels_per_day": s.auto_reels_per_day, "min_score": s.min_score, "language": s.language,
@@ -536,7 +536,7 @@ class SettingsIn(BaseModel):
 
 
 @router.put("/settings")
-def write_settings(body: SettingsIn, request: Request, db: Session = Depends(get_db)):
+def write_settings(body: SettingsIn, request: Request, db: Session = Depends(get_db, scope="function")):
     who, s = manager(request), settings_row(db)
     if body.automation == "automatic" and s.automation != "automatic":
         if body.confirm_text.strip() != CONFIRM:
@@ -558,7 +558,7 @@ class ScheduleIn(BaseModel):
 
 
 @router.patch("/schedules/{key}")
-def patch_schedule(key: str, body: ScheduleIn, request: Request, db: Session = Depends(get_db)):
+def patch_schedule(key: str, body: ScheduleIn, request: Request, db: Session = Depends(get_db, scope="function")):
     who = manager(request)
     row = need({r.key: r for r in schedules.ensure(db)}.get(key), "Schedule")
     if body.interval_minutes is not None:
@@ -574,7 +574,7 @@ def patch_schedule(key: str, body: ScheduleIn, request: Request, db: Session = D
 
 
 @router.post("/schedules/{key}/run")
-def run_schedule(key: str, request: Request, db: Session = Depends(get_db)):
+def run_schedule(key: str, request: Request, db: Session = Depends(get_db, scope="function")):
     row = need({r.key: r for r in schedules.ensure(db)}.get(key), "Schedule")
     if schedules.busy(db):
         raise HTTPException(409, "Research is already running. Wait for it to finish.")
@@ -585,7 +585,7 @@ def run_schedule(key: str, request: Request, db: Session = Depends(get_db)):
 
 
 @router.post("/sources/{key}/test")
-def test_source(key: str, request: Request, db: Session = Depends(get_db)):
+def test_source(key: str, request: Request, db: Session = Depends(get_db, scope="function")):
     """One small real request, so 'working' always means it was tried."""
     from .sources import google_trends, instagram, onthisday, reddit, wikipedia, x, youtube
 
@@ -633,7 +633,7 @@ class WatchIn(BaseModel):
 
 
 @router.post("/watch")
-def add_watch(body: WatchIn, request: Request, db: Session = Depends(get_db)):
+def add_watch(body: WatchIn, request: Request, db: Session = Depends(get_db, scope="function")):
     if body.category not in taxonomy.CATEGORIES:
         raise HTTPException(400, "Unknown category")
     if db.scalar(select(WatchTerm).where(WatchTerm.project == body.project, WatchTerm.wiki_title == body.wiki_title)):
@@ -648,7 +648,7 @@ def add_watch(body: WatchIn, request: Request, db: Session = Depends(get_db)):
 
 
 @router.delete("/watch/{wid}")
-def drop_watch(wid: int, request: Request, db: Session = Depends(get_db)):
+def drop_watch(wid: int, request: Request, db: Session = Depends(get_db, scope="function")):
     w = need(db.get(WatchTerm, wid), "Subject")
     audit(db, actor(request), "watch_removed", w.term)
     db.delete(w)
@@ -656,7 +656,7 @@ def drop_watch(wid: int, request: Request, db: Session = Depends(get_db)):
 
 
 @router.get("/logs")
-def logs(kind: Literal["research", "audit"] = "research", page: int = Query(1, ge=1), page_size: int = Query(25, ge=1, le=100), db: Session = Depends(get_db)):
+def logs(kind: Literal["research", "audit"] = "research", page: int = Query(1, ge=1), page_size: int = Query(25, ge=1, le=100), db: Session = Depends(get_db, scope="function")):
     if kind == "audit":
         return page_of(db, select(AuditLog).order_by(AuditLog.id.desc()), page, page_size, lambda a: {"id": a.id, "at": iso(a.at), "actor": a.actor, "action": a.action, "target": a.target, "detail": a.detail})
     return page_of(db, select(ResearchLog).order_by(ResearchLog.id.desc()), page, page_size,

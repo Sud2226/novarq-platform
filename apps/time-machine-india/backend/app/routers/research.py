@@ -63,7 +63,7 @@ class FactPatch(BaseModel):
 
 @router.get("/facts")
 def list_facts(year: int | None = None, category: str | None = None, status: str | None = None, scope: str | None = None,
-               q: str | None = None, db: Session = Depends(get_db)):
+               q: str | None = None, db: Session = Depends(get_db, scope="function")):
     stmt = select(Fact).order_by(Fact.year, Fact.id)
     if category:
         stmt = stmt.where(Fact.category == category)
@@ -81,7 +81,7 @@ def list_facts(year: int | None = None, category: str | None = None, status: str
 
 
 @router.get("/timeline")
-def timeline(db: Session = Depends(get_db)):
+def timeline(db: Session = Depends(get_db, scope="function")):
     grid: dict[int, Counter] = {y: Counter() for y in range(2000, 2018)}
     for f in db.scalars(select(Fact)).all():
         for y in range(max(2000, f.year), min(2017, f.year_end or f.year) + 1):
@@ -96,7 +96,7 @@ def _validate_scope(scope: str):
 
 
 @router.post("/facts")
-def create_fact(body: FactIn, db: Session = Depends(get_db)):
+def create_fact(body: FactIn, db: Session = Depends(get_db, scope="function")):
     _validate_scope(body.scope)
     fid = body.id or re.sub(r"[^a-z0-9]+", "-", f"{body.title}-{body.year}".lower()).strip("-")[:70]
     if db.get(Fact, fid):
@@ -109,7 +109,7 @@ def create_fact(body: FactIn, db: Session = Depends(get_db)):
 
 
 @router.patch("/facts/{fact_id}")
-def patch_fact(fact_id: str, body: FactPatch, db: Session = Depends(get_db)):
+def patch_fact(fact_id: str, body: FactPatch, db: Session = Depends(get_db, scope="function")):
     f = db.get(Fact, fact_id) or _404()
     data = body.model_dump(exclude_unset=True)
     if "scope" in data:
@@ -125,7 +125,7 @@ def patch_fact(fact_id: str, body: FactPatch, db: Session = Depends(get_db)):
 
 
 @router.post("/facts/{fact_id}/check-sources")
-def check(fact_id: str, db: Session = Depends(get_db)):
+def check(fact_id: str, db: Session = Depends(get_db, scope="function")):
     f = db.get(Fact, fact_id) or _404()
     if not f.sources:
         raise HTTPException(400, "Add at least one source URL first")
@@ -142,7 +142,7 @@ class VerifyIn(BaseModel):
 
 
 @router.post("/facts/{fact_id}/verify")
-def verify(fact_id: str, body: VerifyIn, db: Session = Depends(get_db)):
+def verify(fact_id: str, body: VerifyIn, db: Session = Depends(get_db, scope="function")):
     f = db.get(Fact, fact_id) or _404()
     if not f.sources:
         raise HTTPException(400, "A fact needs at least one source before it can be verified")
@@ -155,7 +155,7 @@ def verify(fact_id: str, body: VerifyIn, db: Session = Depends(get_db)):
 
 
 @router.post("/facts/{fact_id}/reject")
-def reject(fact_id: str, body: VerifyIn, db: Session = Depends(get_db)):
+def reject(fact_id: str, body: VerifyIn, db: Session = Depends(get_db, scope="function")):
     f = db.get(Fact, fact_id) or _404()
     f.status, f.verification_note = FactStatus.rejected.value, body.note or f.verification_note
     return ser(f)
@@ -168,7 +168,7 @@ class ProposeIn(BaseModel):
 
 
 @router.post("/research/propose")
-def propose(body: ProposeIn, db: Session = Depends(get_db)):
+def propose(body: ProposeIn, db: Session = Depends(get_db, scope="function")):
     if llm.engine_label() == "offline":
         raise HTTPException(409, "AI research needs ANTHROPIC_API_KEY or OPENAI_API_KEY. You can still add and verify facts manually.")
     try:

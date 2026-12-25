@@ -11,12 +11,12 @@ router = APIRouter(prefix="/api/analytics", tags=["analytics"])
 
 
 @router.get("/summary")
-def summary(db: Session = Depends(get_db)):
+def summary(db: Session = Depends(get_db, scope="function")):
     return insights.summary(db)
 
 
 @router.get("/weekly")
-def weekly(db: Session = Depends(get_db)):
+def weekly(db: Session = Depends(get_db, scope="function")):
     return insights.weekly_report(db)
 
 

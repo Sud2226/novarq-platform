@@ -10,7 +10,7 @@ export default function Approvals() {
   const reload = () => { pending.reload(); approved.reload(); };
   return (
     <>
-      <PageHead title="APPROVAL QUEUE" sub="Nothing is scheduled or published until a person approves the exact render below." />
+      <PageHead title="Approval queue" sub="Nothing is scheduled or published until a person approves the exact render below." />
       <ErrorBox error={pending.error} />
       <Card title={`Waiting for review (${pending.data?.length ?? 0})`}>
         {!pending.data?.length ? <Empty>Nothing waiting. Freshly rendered reels land here.</Empty> : (

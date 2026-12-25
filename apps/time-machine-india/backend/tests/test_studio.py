@@ -472,3 +472,40 @@ def test_scenes_exist_only_with_their_project(client, fake):
     with session_scope() as db:
         assert not db.scalars(select(StudioScene).where(StudioScene.project_id == p["id"])).all()
     assert usage is not None
+
+
+def test_an_approved_studio_video_publishes_like_any_other(monkeypatch):
+    from app.models import PublishJob
+    from app.services import instagram as ig
+    from app.services.publisher import publish
+    from tests.helpers import FakeGraph, approve, make_account
+    from tests.test_publishing import _claim, _schedule
+
+    g = FakeGraph()
+    monkeypatch.setattr(ig, "http_client", g.client)
+    keys = files.new_key("mp4"), files.new_key("jpg")
+    for k in keys:
+        storage.local_path(k).write_bytes(b"\x00\x00\x00\x18ftypmp42")
+    with session_scope() as db:
+        p = StudioProject(title="Shop", format="reel", idea="Shop", config=service.clean_config("reel", {}), audio={}, story={}, brief={}, research={})
+        db.add(p)
+        db.flush()
+        m = StudioMedia(kind="render", origin="render", key=keys[0], mime="video/mp4", project_id=p.id, duration=9, width=1080, height=1920, meta={"cover_key": keys[1], "checks": {"size": True}, "credits": ["Tea, Asha, CC BY 4.0, Wikimedia Commons"]})
+        db.add(m)
+        db.flush()
+        p.render_id = m.id
+        rid = service.send_to_approval(db, p, "Our shop", ["#Shop"], "me").id
+    approve(rid)
+    job = _schedule(rid, make_account("17841400000000777"), minutes=300)
+    _claim(job)
+    publish(None, rid, job)
+    with session_scope() as db:
+        assert db.get(PublishJob, job).status == "published", db.get(PublishJob, job).history
+    sent = next(c for c in g.calls if c[0] == "POST" and c[1].endswith("/media"))[2]
+    assert f"reels/{rid}/reel_v1.mp4" in sent["video_url"] and "private" not in sent["video_url"] and "Photos: Tea, Asha" in sent["caption"]
+
+
+def test_subtitles_never_leave_one_word_alone():
+    caps = [c[2] for c in render.captions("Every big shop was once a small table.", 0, 4)]
+    assert caps == ["Every big shop was once a", "small table."]
+    assert [c[2] for c in render.captions("Go. Now.", 0, 2)] == ["Go.", "Now."]

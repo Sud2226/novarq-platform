@@ -37,6 +37,9 @@ All variables are read by `backend/app/config.py` (pydantic-settings; a `.env` f
 | `TTS_PROVIDER` | auto | auto / elevenlabs / openai / none |
 | `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_ID`, `ELEVENLABS_MODEL_ID` | — | ElevenLabs voice |
 | `OPENAI_TTS_MODEL`, `OPENAI_TTS_VOICE` | gpt-4o-mini-tts, coral | OpenAI TTS |
+| `STUDIO_MONTHLY_BUDGET_USD` | 0 | Universal studio: stops paid calls when this month's cost reaches it, by list price. 0 = no limit |
+| `STUDIO_MAX_SECONDS` | 180 | Universal studio: longest video |
+| `ELEVENLABS_STT_MODEL` | scribe_v2 | Speech-to-text for uploaded audio |
 | `TRENDS_ENABLED`, `TRENDS_GOOGLE_GEOS`, `TRENDS_AI_CALLS_PER_DAY` | true, IN,IN-MH, 40 | Trend research switch, regions and daily AI limit |
 | `YOUTUBE_API_KEY`, `TRENDS_YOUTUBE_DAILY_UNITS`, `TRENDS_YOUTUBE_QUERIES` | —, 3000, nostalgia searches | YouTube source and its daily budget |
 | `X_BEARER_TOKEN` | — | X trends for India and Mumbai (paid API) |

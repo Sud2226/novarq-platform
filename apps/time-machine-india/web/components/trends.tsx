@@ -31,7 +31,7 @@ export function Score({ score, band, adjustment }: { score: number; band: string
 }
 
 /** Follows a background job until it ends, then calls onDone. */
-export function useJob(onDone: () => void) {
+export function useJob(onDone: () => void, base = "/api/trends/jobs/") {
   const [id, setId] = useState<number | null>(null);
   const [job, setJob] = useState<any>(null);
   const done = useRef(onDone);
@@ -41,7 +41,7 @@ export function useJob(onDone: () => void) {
     let stop = false;
     const tick = async () => {
       try {
-        const j = await api(`/api/trends/jobs/${id}`);
+        const j = await api(`${base}${id}`);
         if (stop) return;
         setJob(j);
         if (["done", "failed"].includes(j.status)) {
@@ -54,7 +54,7 @@ export function useJob(onDone: () => void) {
     };
     tick();
     return () => { stop = true; };
-  }, [id]);
+  }, [id, base]);
   return { start: (jobId: number) => { setJob({ status: "queued", log: [] }); setId(jobId); }, job, busy: id !== null };
 }
 

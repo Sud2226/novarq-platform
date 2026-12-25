@@ -24,12 +24,12 @@ class ConfigIn(BaseModel):
 
 
 @router.get("/config")
-def get_config(db: Session = Depends(get_db)):
+def get_config(db: Session = Depends(get_db, scope="function")):
     return svc.config_view(db)
 
 
 @router.put("/config")
-def put_config(body: ConfigIn, db: Session = Depends(get_db)):
+def put_config(body: ConfigIn, db: Session = Depends(get_db, scope="function")):
     try:
         return svc.save_config(db, **body.model_dump())
     except ValueError as e:  # ConfigError and URL validation
@@ -47,7 +47,7 @@ def preview_redirect(domain: str):
 
 
 @router.post("/validate")
-def validate(db: Session = Depends(get_db)):
+def validate(db: Session = Depends(get_db, scope="function")):
     try:
         with ig.http_client() as c:
             return svc.validate(db, c)
@@ -56,7 +56,7 @@ def validate(db: Session = Depends(get_db)):
 
 
 @router.get("/status")
-def status(db: Session = Depends(get_db)):
+def status(db: Session = Depends(get_db, scope="function")):
     cfg = resolve(db)
     accts = db.scalars(select(InstagramAccount).order_by(InstagramAccount.is_default.desc(), InstagramAccount.id)).all()
     r = svc.row(db)
@@ -69,7 +69,7 @@ class TestIn(BaseModel):
 
 
 @router.post("/test")
-def test(body: TestIn | None = None, db: Session = Depends(get_db)):
+def test(body: TestIn | None = None, db: Session = Depends(get_db, scope="function")):
     with ig.http_client() as c:
         return svc.test_connection(db, c, body.account_id if body else None)
 
@@ -79,7 +79,7 @@ class AccountIn(BaseModel):
 
 
 @router.post("/disconnect")
-def disconnect(body: AccountIn, db: Session = Depends(get_db)):
+def disconnect(body: AccountIn, db: Session = Depends(get_db, scope="function")):
     from .publishing import disconnect_account
 
     a = db.get(InstagramAccount, body.account_id)
@@ -90,7 +90,7 @@ def disconnect(body: AccountIn, db: Session = Depends(get_db)):
 
 
 @router.post("/default")
-def make_default(body: AccountIn, db: Session = Depends(get_db)):
+def make_default(body: AccountIn, db: Session = Depends(get_db, scope="function")):
     try:
         a = svc.set_default(db, body.account_id)
     except svc.ConfigError as e:
