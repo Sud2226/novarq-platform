@@ -73,7 +73,7 @@ def build(item_id: int, say=lambda m: None) -> list[int]:
         raise ValueError("This draft has no slides")
     ids, costs = [], 0.0
     for i, (heading, text, visual) in enumerate(todo):
-        img, engine, info = images.scene_image({"idx": i, "image_prompt": visual, "motif": "memory_card", "palette": PALETTES[i % len(PALETTES)]}, item_id * 100 + i)
+        img, engine, info = images.scene_image({"idx": i, "image_prompt": visual, "motif": "memory_card", "palette": PALETTES[i % len(PALETTES)]}, item_id * 100 + i, area="trends")
         costs += info.get("cost_usd", 0)
         if info.get("warning"):
             say(info["warning"])

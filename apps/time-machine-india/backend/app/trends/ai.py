@@ -7,6 +7,7 @@ from ..config import get_settings
 from ..db import session_scope
 from ..services.providers import llm
 from .util import log, units_today
+from ..studio import usage
 
 
 class AIUnavailable(RuntimeError):
@@ -27,7 +28,7 @@ def ask(action: str, system: str, user: str, max_tokens: int = 6000) -> dict:
         raise AIUnavailable(f"Today's limit of {limit} AI calls for trends is used up (TRENDS_AI_CALLS_PER_DAY).")
     t0 = time.monotonic()
     try:
-        data = llm.complete_json(system, user, max_tokens=max_tokens)
+        data = usage.text(system, user, area="trends", max_tokens=max_tokens)
     except (llm.LLMError, llm.LLMUnavailable) as e:
         log("ai", action, "error", units=1, message=str(e), ms=int(1000 * (time.monotonic() - t0)))
         raise AIUnavailable(str(e)) from e

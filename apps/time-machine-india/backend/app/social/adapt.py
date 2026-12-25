@@ -40,7 +40,7 @@ Kind: {p.kind}{f', {seconds:.0f} seconds' if seconds else ''}. Language: {langua
 Make each platform's text really different in length, tone and structure; never repeat a sentence between platforms.
 Use no number, date or name that isn't in the material. {f'<idea>Wish from the person: {wish}</idea>' if wish else ''}
 YouTube category ids: {json.dumps(YOUTUBE_CATEGORIES)}
-Return {{{', '.join(f'"{k}": {SHAPES[k]}' for k in kinds)}, "thumbnail_text": "2 to 5 strong words for a thumbnail"}}""", project, user, max_tokens=4000)
+Return {{{', '.join(f'"{k}": {SHAPES[k]}' for k in kinds)}, "thumbnail_text": "2 to 5 strong words for a thumbnail"}}""", project, user, max_tokens=4000, area="social")
     allowed = _numbers(p.text) | _numbers(p.title) | _numbers(" ".join(facts)) | _numbers(wish)
     n = 0
     for t in targets:

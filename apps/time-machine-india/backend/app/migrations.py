@@ -7,6 +7,7 @@ Nothing here drops or rewrites data.
 """
 from __future__ import annotations
 
+import json
 import logging
 from datetime import datetime, timezone
 
@@ -80,7 +81,25 @@ def m5_social_publishing(conn: Connection) -> None:
         _add_columns(conn, "studio_scenes", {"chapter": s})
 
 
-MIGRATIONS = [(1, m1_baseline), (2, m2_instagram_integration), (3, m3_unified_login), (4, m4_trend_intelligence), (5, m5_social_publishing)]
+def m6_all_spending(conn: Connection) -> None:
+    """Which part of the app paid. What Grok reported for series reels made before this is copied in, once."""
+    if not inspect(conn).has_table("ai_usage"):
+        return
+    _add_columns(conn, "ai_usage", {"area": ("VARCHAR(12) NOT NULL DEFAULT 'studio'",) * 2})
+    if not inspect(conn).has_table("reels"):
+        return
+    for rid, stages, updated in conn.execute(text("SELECT id, stages, updated_at FROM reels")).all():
+        stages = json.loads(stages) if isinstance(stages, str) else stages or {}
+        for name, kind in (("images", "image"), ("video", "video")):
+            st = stages.get(name) if isinstance(stages, dict) else None
+            usd = st.get("cost_usd") if isinstance(st, dict) else None
+            if isinstance(usd, (int, float)) and usd > 0:
+                provider = next((p for p in str(st.get("provider") or "").split(",") if p.startswith("xai:")), "xai:unknown")
+                conn.execute(text("INSERT INTO ai_usage (kind, area, provider, units, unit, estimated_usd, actual_usd, status, message, username, at) VALUES (:k, 'series', :p, 1, 'stage', :u, :u, 'ok', :m, '', :t)"),
+                             {"k": kind, "p": provider[:80], "u": float(usd), "m": f"reel {rid}, from its saved record", "t": updated})
+
+
+MIGRATIONS = [(1, m1_baseline), (2, m2_instagram_integration), (3, m3_unified_login), (4, m4_trend_intelligence), (5, m5_social_publishing), (6, m6_all_spending)]
 
 
 def run(engine) -> list[int]:

@@ -1,6 +1,8 @@
 """LLM adapter (Anthropic Messages, OpenAI Chat Completions, or xAI SDK). Returns parsed JSON."""
 from __future__ import annotations
 
+from contextvars import ContextVar
+
 import json
 import re
 
@@ -8,6 +10,16 @@ import httpx
 
 from ...config import get_settings
 from . import xai
+
+
+_cost: ContextVar[float | None] = ContextVar("llm_cost", default=None)
+
+
+def take_cost() -> float | None:
+    """What the provider said the last request cost, once. Also set when its answer was unusable but still charged."""
+    v = _cost.get()
+    _cost.set(None)
+    return v
 
 
 class LLMUnavailable(RuntimeError):
@@ -59,6 +71,7 @@ def _xai_complete_json(system_prompt: str, user_prompt: str, images: list[str] |
         chat.append(xai_system(system_prompt))
         chat.append(xai_user(user_prompt, *[xai_image(i) for i in images or []]))
         response = chat.sample()
+        _cost.set(xai.cost(response))
         content = getattr(response, "content", None)
         if not isinstance(content, str) or not content.strip():
             raise LLMError("xAI returned an empty response")
@@ -75,6 +88,7 @@ def complete_json(system: str, user: str, max_tokens: int = 4000, client: httpx.
     """`images` are data URIs of pictures the model should look at."""
     s = get_settings()
     engine = s.resolved_llm()
+    _cost.set(None)
     if engine == "offline":
         raise LLMUnavailable("No LLM provider configured")
     if engine == "xai":

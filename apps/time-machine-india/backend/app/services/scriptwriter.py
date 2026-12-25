@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 
 from ..models import Episode, Fact, FactStatus, Reel, Series
 from .providers import llm
+from ..studio import usage
 
 TREND_SERIES = "TR"  # episodes started from AI Trend Intelligence
 BEATS = ["hook", "time_transition", "nostalgia", "emotional", "engagement", "end_card"]
@@ -316,7 +317,7 @@ Total spoken words across scenes: 90-130 (30-60 seconds)."""
                    "Use the digits 0-9. Keep 'visual', beat names and fact ids in English.")
     if series.code == TREND_SERIES:
         system += "\n- This series covers any Indian memory from the 1940s to 2017, not only 2000-2017."
-    data = llm.complete_json(system, user)
+    data = usage.text(system, user, area="series")
     data["engine"] = llm.engine_label()
     data.setdefault("target_year", target)
     motif_by_fact = {f.id: (f.motif, f.motif_params or {}) for f in facts}

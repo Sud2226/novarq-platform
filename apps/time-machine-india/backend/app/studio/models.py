@@ -126,6 +126,7 @@ class AIUsage(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     project_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     kind: Mapped[str] = mapped_column(String(12), index=True)  # text|image|video|voice
+    area: Mapped[str] = mapped_column(String(12), default="studio", index=True)  # studio|series|trends|social (migration 6)
     provider: Mapped[str] = mapped_column(String(80))
     units: Mapped[float] = mapped_column(Float, default=1)
     unit: Mapped[str] = mapped_column(String(16), default="call")

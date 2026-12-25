@@ -6,6 +6,7 @@ import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Literal
+from zoneinfo import ZoneInfo
 
 import cv2
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
@@ -923,10 +924,22 @@ def delete_brand(bid: int, request: Request, db: Session = Depends(get_db, scope
 
 
 # ------------------------------------------------------------------ providers and usage
+@router.get("/spending")
+def read_spending(start: str | None = Query(None, alias="from", pattern=r"^\d{4}-\d{2}-\d{2}$"), end: str | None = Query(None, alias="to", pattern=r"^\d{4}-\d{2}-\d{2}$"), db: Session = Depends(get_db, scope="function")):
+    """All money spent on outside services, by the whole app. Without dates the tables cover all time."""
+    zone = ZoneInfo(get_settings().timezone)
+    try:
+        a = datetime.fromisoformat(start).replace(tzinfo=zone).astimezone(timezone.utc) if start else None
+        b = (datetime.fromisoformat(end).replace(tzinfo=zone) + timedelta(days=1)).astimezone(timezone.utc) if end else None
+    except ValueError as e:
+        raise HTTPException(400, "Unknown date") from e
+    return usage.spending(db, a, b)
+
+
 @router.get("/usage")
 def read_usage(db: Session = Depends(get_db, scope="function")):
     s = provider_status()
-    return {**usage.summary(db), "providers": engines(), "warnings": s["warnings"], "prices": {"image_usd": usage.image_price(), "clip_second_usd": round((usage.clip_price(10) - usage.CLIP_IMAGE_FEE) / 10, 3) if usage.clip_price(10) else None,
+    return {**usage.spending(db), "recent_failures": usage.recent_failures(db), "providers": engines(), "warnings": s["warnings"], "prices": {"image_usd": usage.image_price(), "clip_second_usd": round((usage.clip_price(10) - usage.CLIP_IMAGE_FEE) / 10, 3) if usage.clip_price(10) else None,
                                                                                          "voice_1000_characters_usd": usage.voice_price(1000)}}
 
 

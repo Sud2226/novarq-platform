@@ -25,6 +25,7 @@ from .art import procedural
 from .providers import images as img_provider
 from .providers import tts, xai_video
 from .scriptwriter import ScriptValidationError, write_script
+from ..studio import usage
 
 STAGES = ["script", "storyboard", "images", "voice", "video", "render", "caption"]
 SPEC = {"width": 1080, "height": 1920, "fps": 30.0, "vcodec": "h264", "acodec": "aac", "sample_rate": 48000}
@@ -166,7 +167,12 @@ def stage_voice(reel_id: int, job_id: int | None) -> dict:
         text = sc.get("narration", "").strip()
         if not text:
             continue
-        mp3 = tts.synthesize(text, language=board.get("language", "en"))
+        try:
+            mp3 = tts.synthesize(text, language=board.get("language", "en"))
+        except (tts.TTSError, OSError) as exc:
+            usage.record("voice", engine, None, "", units=len(text), unit="character", error=str(exc), area="series")
+            raise
+        usage.record("voice", engine, None, "", units=len(text), unit="character", estimate=usage.voice_price(len(text)), area="series")
         key = f"reels/{reel_id}/voice_{sc['idx']:02d}.mp3"
         storage.local_path(key).write_bytes(mp3)
         storage.put(key)
@@ -229,6 +235,7 @@ def stage_video(reel_id: int, job_id: int | None) -> dict:
         try:
             clip = xai_video.animate(sc.get("image_prompt", ""), storage.local_path(sc["image_key"]), storage.local_path(key), seconds)
         except xai_video.VideoGenerationError as exc:
+            usage.record("video", xai_video.engine_label(), None, "", units=seconds, unit="second", error=str(exc), area="series")
             warnings.append(f"scene {sc['idx'] + 1}: {exc}; used a camera move")
             job_log(job_id, f"video {sc['idx']} failed: {exc}")
             break  # don't keep paying for, or waiting on, a service that is failing
@@ -236,6 +243,7 @@ def stage_video(reel_id: int, job_id: int | None) -> dict:
         sc["clip_key"], sc["clip_seconds"], sc["clip_engine"] = key, seconds, xai_video.engine_label()
         left -= seconds
         made += 1
+        usage.record("video", xai_video.engine_label(), None, "", units=seconds, unit="second", estimate=usage.clip_price(seconds), actual=clip.cost_usd, area="series")
         if clip.cost_usd is not None:
             costs.append(clip.cost_usd)
         job_log(job_id, f"video {sc['idx']}: {seconds}s via {xai_video.engine_label()}")
