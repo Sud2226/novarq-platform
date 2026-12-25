@@ -59,7 +59,7 @@ def install() -> None:
 
     s = get_settings()
     for v in (s.app_secret_key, s.app_secret_key_previous, s.studio_api_token, s.instagram_app_secret,
-              s.anthropic_api_key, s.openai_api_key, s.elevenlabs_api_key, s.s3_secret_access_key):
+              s.anthropic_api_key, s.openai_api_key, s.xai_api_key, s.elevenlabs_api_key, s.s3_secret_access_key):
         register_secret(v)
     logging.getLogger("httpx").setLevel(logging.WARNING)
     logging.getLogger("httpcore").setLevel(logging.WARNING)

@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { api, fmtDate, useApi } from "@/lib/api";
 import { ActionButton, Badge, Card, Empty, ErrorBox, PageHead } from "@/components/ui";
 
-const STAGES = ["script", "storyboard", "images", "voice", "render", "caption"];
+const STAGES = ["script", "storyboard", "images", "voice", "video", "render", "caption"];
 
 export default function ReelStudio() {
   const { id } = useParams<{ id: string }>();
@@ -57,7 +57,7 @@ export default function ReelStudio() {
                 <div className="chips" style={{ marginTop: 6 }}>
                   {Object.entries(r.render_meta.spec_check ?? {}).map(([k, ok]) => <Badge key={k} value={k.replace(/_/g, " ")} tone={ok ? "good" : "bad"} />)}
                 </div>
-                <div className="muted" style={{ marginTop: 6 }}>Images: {r.render_meta.engines?.images?.join(", ")} · Voice: {r.render_meta.engines?.voice} · Music: {r.render_meta.music}</div>
+                <div className="muted" style={{ marginTop: 6 }}>Images: {r.render_meta.engines?.images?.join(", ")} {r.render_meta.engines?.video?.length ? ` · AI video: ${r.render_meta.engines.video.join(", ")}` : ""} · Voice: {r.render_meta.engines?.voice} · Music: {r.render_meta.music}</div>
                 <a href={r.video_url} download className="btn sm" style={{ display: "inline-block", marginTop: 8 }}>Download MP4</a>
                 <MusicPicker r={r} onDone={reel.reload} />
               </div>

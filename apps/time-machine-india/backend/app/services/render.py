@@ -17,6 +17,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 OUT_W, OUT_H, FPS = 1080, 1920, 30
+TRANSITION = 0.36  # seconds a clip stays visible after its end, fading into the next
 FONT_DIR = Path(__file__).resolve().parent.parent / "assets" / "fonts"
 AMBER = (255, 200, 97)
 CREAM = (255, 244, 224)
@@ -234,6 +235,39 @@ class Clip:
     subtitle: np.ndarray | None = None
     kind: str = "image"  # image | portal | end
     data: dict = field(default_factory=dict)
+    video: str | None = None  # AI clip that replaces the camera move; `image` stays as the fallback
+
+
+class VideoFrames:
+    """Frames of a clip by time. Reads forward only, crops to 9:16 and holds the last frame when the clip runs out."""
+
+    def __init__(self, path: str, lut: np.ndarray):
+        self.cap = cv2.VideoCapture(path)
+        self.fps = self.cap.get(cv2.CAP_PROP_FPS) or 24.0
+        self.lut, self.index, self.frame, self.raw = lut, -1, None, None
+        self.at(0.0)
+
+    def at(self, seconds: float) -> np.ndarray | None:
+        want = int(max(0.0, seconds) * self.fps)
+        fresh = False
+        while self.index < want and self.cap is not None:
+            ok, raw = self.cap.read()
+            if not ok:
+                self.close()
+                break
+            self.raw, self.index, fresh = raw, self.index + 1, True
+        if fresh:
+            h, w = self.raw.shape[:2]
+            cw, ch = min(w, round(h * OUT_W / OUT_H)), min(h, round(w * OUT_H / OUT_W))
+            x, y = (w - cw) // 2, (h - ch) // 2
+            sized = cv2.resize(self.raw[y:y + ch, x:x + cw], (OUT_W, OUT_H), interpolation=cv2.INTER_CUBIC)
+            self.frame = cv2.LUT(sized, self.lut)
+        return None if self.frame is None else self.frame.copy()  # overlays draw on the frame
+
+    def close(self) -> None:
+        if self.cap is not None:
+            self.cap.release()
+            self.cap = None
 
 
 @dataclass
@@ -256,6 +290,10 @@ def _clip_frame(c: Clip, t_abs: float) -> np.ndarray:
         M[0, 2] += OUT_W / 2 - w / 2
         M[1, 2] += OUT_H * 0.47 - h * 0.47
         return cv2.warpAffine(c.image, M, (OUT_W, OUT_H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
+    if "frames" in c.data:
+        frame = c.data["frames"].at(t_abs - c.start)
+        if frame is not None:
+            return frame
     M = camera_matrix(c.camera, t, c.image.shape[1], c.image.shape[0])
     return cv2.warpAffine(c.image, M, (OUT_W, OUT_H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
 
@@ -307,6 +345,8 @@ def render(clips: list[Clip], audio_wav: str, out_path: str, brand_label: str, c
     for c in clips:
         if c.kind != "portal":
             c.image = cv2.LUT(c.image, lut)
+        if c.video:
+            c.data["frames"] = VideoFrames(c.video, lut)
     vig = vignette()
     rng = np.random.default_rng(7)
     grains = [rng.integers(0, 9, size=(OUT_H // 2, OUT_W // 2), dtype=np.uint8) for _ in range(6)]
@@ -323,7 +363,7 @@ def render(clips: list[Clip], audio_wav: str, out_path: str, brand_label: str, c
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
     cover = None
     cover_frame = int((cover_at if cover_at is not None else clips[min(2, len(clips) - 1)].start + 1.2) * fps)
-    trans = 0.36
+    trans = TRANSITION
     try:
         for fi in range(total):
             t = fi / fps
@@ -357,6 +397,9 @@ def render(clips: list[Clip], audio_wav: str, out_path: str, brand_label: str, c
     finally:
         proc.stdin.close()
         rc = proc.wait()
+        for c in clips:
+            if "frames" in c.data:
+                c.data["frames"].close()
     if rc != 0:
         raise RuntimeError(f"ffmpeg exited with {rc}")
     cover_path = str(Path(out_path).with_name("cover.jpg"))
